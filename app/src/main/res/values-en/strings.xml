@@ -1,3 +1,14 @@
 <resources>
     <string name="app_name">TM Calendar</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_finder">Find Date</string>
+    <string name="nav_events">Events</string>
+    <string name="nav_settings">Settings</string>
+    <string name="widget_day_desc">Displays today\'s solar date, lunar date, Can Chi, and overall day score.</string>
+    <string name="widget_quote_desc">Displays today\'s lunar-solar date with a daily life quote.</string>
+    <string name="widget_month_desc">Monthly lunar-solar calendar grid with day score colors and events.</string>
+    <string name="widget_personal_desc">Personalized compatibility score, 3 auspicious hours, and brief advice.</string>
+    <string name="widget_hours_desc">Bar of 12 auspicious and inauspicious zodiac hours of the day.</string>
+    <string name="widget_events_desc">List of upcoming lunar and solar events and anniversaries.</string>
 </resources>

@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build_and_release:
-    name: Test, Build APK/AAB & Release
+    name: Test, Lint, Build APK/AAB & Release
     runs-on: ubuntu-latest
 
     steps:
@@ -35,17 +35,31 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Ensure Android SDK 37 & Licenses
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" || true
+
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
-
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Prepare Debug Keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -alias androiddebugkey \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -storepass android -keypass android \
+                -dname "CN=Android Debug, O=Android, C=US"
+            fi
+          fi
 
       - name: Prepare Release Signing Keystore
         id: keystore
@@ -62,7 +76,7 @@ jobs:
             echo "signed_mode=production" >> "$GITHUB_OUTPUT"
           else
             echo "Chưa có GitHub Secrets ký release; tạo keystore tạm để đóng gói APK cài đặt thử nghiệm."
-            keytool -genkeypair -v \
+            keytool -genkeypair -noprompt \
               -keystore "${{ github.workspace }}/ci-temp-release.jks" \
               -alias upload \
               -keyalg RSA -keysize 2048 -validity 3650 \
@@ -74,25 +88,30 @@ jobs:
             echo "signed_mode=ephemeral" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Release APK & AAB
-        run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
+      - name: Run Lint & Unit/Robolectric Tests
+        run: ./gradlew :app:lintDebug :app:testDebugUnitTest --stacktrace
 
-      - name: Rename Release Artifacts
+      - name: Build Debug APK, Release APK & AAB
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - name: Package Release Artifacts
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/TMCalendar-debug.apk
           cp app/build/outputs/apk/release/app-release.apk dist/TMCalendar-release.apk
           cp app/build/outputs/bundle/release/app-release.aab dist/TMCalendar-release.aab
+          ls -lh dist/
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: tm-calendar-android-artifacts
           path: dist/*
+          if-no-files-found: error
           retention-days: 30
 
       - name: Create GitHub Release (on Tag v* or Manual Release Tag)
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
