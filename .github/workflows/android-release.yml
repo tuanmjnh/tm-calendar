@@ -51,11 +51,20 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "build-tools;37.0.0" || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-37.0" || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-37" || true
 
-      - name: Setup Gradle cache
+      - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Resolve Gradle Command
+        run: |
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "Repo không có sẵn gradlew/gradle-wrapper.jar; dùng lệnh gradle 9.3.1 từ setup-gradle."
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
 
       - name: Prepare Debug Keystore
         run: |
@@ -100,16 +109,16 @@ jobs:
           fi
 
       - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:testDebugUnitTest --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Run Android Lint
-        run: ./gradlew :app:lintDebug --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:lintDebug --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:assembleDebug --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Build Release APK & AAB
-        run: ./gradlew :app:assembleRelease :app:bundleRelease --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:assembleRelease :app:bundleRelease --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Package Release Artifacts
         run: |
