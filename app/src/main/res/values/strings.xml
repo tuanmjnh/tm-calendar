@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">TM Lịch Việt</string>
+    <string name="nav_today">Hôm nay</string>
+    <string name="nav_calendar">Lịch</string>
+    <string name="nav_finder">Tìm ngày</string>
+    <string name="nav_events">Sự kiện</string>
+    <string name="nav_settings">Cài đặt</string>
+    <string name="widget_day_desc">Hiển thị ngày dương lịch, âm lịch, Can Chi và điểm tổng quát hôm nay.</string>
+    <string name="widget_quote_desc">Hiển thị ngày âm dương kèm câu trâm ngôn cuộc sống mỗi ngày.</string>
+    <string name="widget_month_desc">Lưới lịch tháng âm dương song song, tô màu ngày tốt xấu và sự kiện.</string>
+    <string name="widget_personal_desc">Điểm hợp tuổi cá nhân hoá, 3 giờ hoàng đạo và lời khuyên ngắn.</string>
+    <string name="widget_hours_desc">Thanh 12 canh giờ hoàng đạo và hắc đạo trong ngày.</string>
+    <string name="widget_events_desc">Danh sách sự kiện và ngày giỗ âm lịch sắp tới.</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "TM Lịch Việt",
+  "description": "TM Lịch Việt (TM Calendar) — Ứng dụng Lịch Âm Dương song song offline, chấm điểm ngày tốt xấu minh bạch, cá nhân hoá theo tuổi, nhắc việc âm lịch và 6 widget Glance phong cách Metro Glassmorphism góc vuông.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
