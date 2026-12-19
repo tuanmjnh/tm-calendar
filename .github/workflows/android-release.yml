@@ -762,7 +762,14 @@ jobs:
           NORM_OUT="$(RAW_TESTERS="$RAW_TESTERS" RAW_GROUPS="$RAW_GROUPS" node -e '
             const rawTesters = process.env.RAW_TESTERS || "";
             const rawGroups = process.env.RAW_GROUPS || "";
-            const split = (s) => [...new Set(s.split(/[,;\r\n]+/).map(x => x.trim()).filter(Boolean))];
+            const invisibleRe = /[\uFEFF\u200B-\u200D\u2060]/g;
+            const stripInvisible = (s) => s.replace(invisibleRe, "").replace(/\u00A0/g, " ");
+            const invisibleInGroups = (rawGroups.match(invisibleRe) || []).length;
+            const nbspInGroups = (rawGroups.match(/\u00A0/g) || []).length;
+            if (invisibleInGroups > 0 || nbspInGroups > 0) {
+              console.error(`::warning::FIREBASE_GROUPS contained hidden Unicode chars (invisible=${invisibleInGroups}, nbsp=${nbspInGroups}). Stripped before matching.`);
+            }
+            const split = (s) => [...new Set(stripInvisible(s).split(/[,;\r\n]+/).map(x => x.trim()).filter(Boolean))];
             const testerCandidates = split(rawTesters);
             const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             const validTesters = testerCandidates.filter(x => emailRe.test(x));
@@ -775,7 +782,10 @@ jobs:
               testers: validTesters.join(","),
               groups: groups.join(","),
               testerCount: validTesters.length,
-              groupCount: groups.length
+              groupCount: groups.length,
+              rawGroupLength: rawGroups.length,
+              hasControlInRawGroups: /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(rawGroups),
+              hasNonAsciiInRawGroups: /[^\x00-\x7F]/.test(rawGroups)
             }));
           ' )"
 
@@ -783,45 +793,93 @@ jobs:
           GROUPS="$(node -e 'console.log(JSON.parse(process.argv[1]).groups)' "$NORM_OUT")"
           TESTER_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).testerCount)' "$NORM_OUT")"
           GROUP_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).groupCount)' "$NORM_OUT")"
+          RAW_GROUP_META="$(node -e 'const o = JSON.parse(process.argv[1]); console.log(`rawLen=${o.rawGroupLength}, control=${o.hasControlInRawGroups}, nonAscii=${o.hasNonAsciiInRawGroups}`);' "$NORM_OUT")"
 
-          echo "Prepared Firebase distribution targets: project=${SA_PROJECT_ID}, valid_testers=${TESTER_COUNT}, groups=${GROUP_COUNT}"
+          echo "Prepared Firebase distribution targets: project=${SA_PROJECT_ID}, valid_testers=${TESTER_COUNT}, groups=${GROUP_COUNT} (${RAW_GROUP_META})"
 
           # Resolve group display names / case differences to actual immutable Firebase group aliases
           if [ -n "$GROUPS" ]; then
             GROUPS_ERR_FILE="${RUNNER_TEMP}/fb-groups-err.log"
             GROUPS_JSON="$(GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest appdistribution:groups:list --project "$SA_PROJECT_ID" --json 2>"$GROUPS_ERR_FILE" || true)"
             RESOLVED_GROUPS_JSON="$(REQ_GROUPS="$GROUPS" GROUPS_JSON="$GROUPS_JSON" node -e '
+              const crypto = require("crypto");
+              const fp = (v) => crypto.createHash("sha256").update(v, "utf8").digest("hex").slice(0, 12);
+              const meta = (v) => ({
+                len: v.length,
+                hash: fp(v),
+                lowerHash: fp(v.toLowerCase()),
+                nonAsciiCount: (v.match(/[^\x00-\x7F]/g) || []).length,
+                wsOrCtrlCount: (v.match(/[\x00-\x1F\x7F\s]/g) || []).length
+              });
+              const relation = (reqVal, targetVal) => {
+                if (reqVal === targetVal) return "exact";
+                const rl = reqVal.toLowerCase(), tl = targetVal.toLowerCase();
+                if (rl === tl) return "case_insensitive_exact";
+                if (tl.startsWith(rl)) return "firebase_starts_with_secret";
+                if (rl.startsWith(tl)) return "secret_starts_with_firebase";
+                if (tl.includes(rl)) return "firebase_contains_secret";
+                if (rl.includes(tl)) return "secret_contains_firebase";
+                return "different";
+              };
+
               const req = (process.env.REQ_GROUPS || "").split(",").map(s => s.trim()).filter(Boolean);
               const raw = (process.env.GROUPS_JSON || "").trim();
               let parsed;
               try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = null; }
               if (!parsed || parsed.status !== "success" || !parsed.result || !Array.isArray(parsed.result.groups)) {
+                const topKeys = parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
+                const resultKeys = parsed && parsed.result && typeof parsed.result === "object" ? Object.keys(parsed.result) : [];
+                console.error(`Firebase groups:list unexpected payload: parsed=${Boolean(parsed)}, status=${parsed?.status ?? "none"}, topKeys=${JSON.stringify(topKeys)}, resultKeys=${JSON.stringify(resultKeys)}, rawLen=${raw.length}`);
                 console.log(JSON.stringify({ status: "lookup_failed", groups: req, rawCount: 0 }));
                 process.exit(0);
               }
-              const actual = parsed.result.groups.map(g => ({
-                alias: (g.name || "").split("/").pop() || "",
-                displayName: g.displayName || "",
-                testerCount: g.testerCount || 0
-              })).filter(g => g.alias);
-              console.error(`Found ${actual.length} Firebase App Distribution group(s) in project: ` +
-                actual.map(g => `alias="${g.alias}" (displayName="${g.displayName}", testers=${g.testerCount})`).join(", "));
+              const rawGroups = parsed.result.groups;
+              const actual = rawGroups.map(g => {
+                const nameStr = typeof g.name === "string" ? g.name : "";
+                const parts = nameStr.split("/").filter(Boolean);
+                const alias = parts.length > 0 ? parts[parts.length - 1] : "";
+                return {
+                  keys: Object.keys(g),
+                  nameSegments: parts.length,
+                  namePrefixOk: /^projects\/[^/]+\/groups\/[^/]+$/.test(nameStr),
+                  alias,
+                  displayName: typeof g.displayName === "string" ? g.displayName : "",
+                  testerCount: g.testerCount || 0
+                };
+              });
+              console.error(`Found ${actual.length} Firebase App Distribution group(s) in project.`);
+              console.error("Configured group fingerprints:", JSON.stringify(req.map(r => meta(r))));
+              console.error("Firebase group fingerprints:", JSON.stringify(actual.map(g => ({
+                keys: g.keys,
+                nameSegments: g.nameSegments,
+                namePrefixOk: g.namePrefixOk,
+                testerCount: g.testerCount,
+                alias: meta(g.alias),
+                displayName: meta(g.displayName)
+              }))));
+
               const resolved = [];
               const missing = [];
               for (const r of req) {
                 const rl = r.toLowerCase();
                 const hit =
-                  actual.find(g => g.alias === r) ||
-                  actual.find(g => g.alias.toLowerCase() === rl) ||
-                  actual.find(g => g.displayName === r) ||
-                  actual.find(g => g.displayName.toLowerCase() === rl);
+                  actual.find(g => g.alias && g.alias === r) ||
+                  actual.find(g => g.alias && g.alias.toLowerCase() === rl) ||
+                  actual.find(g => g.displayName && g.displayName === r) ||
+                  actual.find(g => g.displayName && g.displayName.toLowerCase() === rl);
                 if (hit) {
                   if (hit.alias !== r) {
-                    console.error(`::notice::Resolved FIREBASE_GROUPS entry to immutable group alias "${hit.alias}" (displayName="${hit.displayName}").`);
+                    console.error(`::notice::Resolved FIREBASE_GROUPS entry (hash=${fp(r)}) to immutable group alias hash=${fp(hit.alias)} (len=${hit.alias.length}).`);
                   }
                   resolved.push(hit.alias);
                 } else {
                   missing.push(r);
+                  console.error("Unmatched group relations:", JSON.stringify(actual.map(g => ({
+                    aliasRelation: relation(r, g.alias),
+                    displayNameRelation: relation(r, g.displayName),
+                    lenDiffAlias: g.alias.length - r.length,
+                    lenDiffDisplay: g.displayName.length - r.length
+                  }))));
                 }
               }
               console.log(JSON.stringify({
@@ -844,7 +902,7 @@ jobs:
                 echo "::warning::${MISSING_COUNT} FIREBASE_GROUPS entry(ies) did not match any existing Firebase group; using matched alias(es)."
                 GROUPS="$RESOLVED_ONLY"
               else
-                echo "::error::None of the configured FIREBASE_GROUPS entries match an existing group alias or displayName in Firebase project '${SA_PROJECT_ID}'. Check the listed groups above."
+                echo "::error::None of the configured FIREBASE_GROUPS entries match an existing group alias or displayName in Firebase project '${SA_PROJECT_ID}'. Check the SHA-256 fingerprints and relations logged above."
                 exit 1
               fi
             else
