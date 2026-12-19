@@ -721,14 +721,15 @@ jobs:
           chmod 600 "$SA_FILE"
 
           # Validate JSON service account shape without printing any secret contents
-          node -e '
+          SA_PROJECT_ID="$(node -e '
             const fs = require("fs");
             const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
             if (!data.project_id || !data.client_email || !data.private_key) {
               console.error("::error::FIREBASE_SERVICE_CREDENTIALS JSON is missing project_id, client_email, or private_key.");
               process.exit(1);
             }
-          ' "$SA_FILE"
+            console.log(data.project_id);
+          ' "$SA_FILE")"
 
           RAW_TESTERS="${INPUT_TESTERS:-${SECRET_TESTERS:-}}"
           RAW_GROUPS="${INPUT_GROUPS:-${SECRET_GROUPS:-}}"
@@ -761,7 +762,74 @@ jobs:
           TESTER_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).testerCount)' "$NORM_OUT")"
           GROUP_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).groupCount)' "$NORM_OUT")"
 
-          echo "Prepared Firebase distribution targets: valid_testers=${TESTER_COUNT}, groups=${GROUP_COUNT}"
+          echo "Prepared Firebase distribution targets: project=${SA_PROJECT_ID}, valid_testers=${TESTER_COUNT}, groups=${GROUP_COUNT}"
+
+          # Resolve group display names / case differences to actual immutable Firebase group aliases
+          if [ -n "$GROUPS" ]; then
+            GROUPS_ERR_FILE="${RUNNER_TEMP}/fb-groups-err.log"
+            GROUPS_JSON="$(GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest appdistribution:groups:list --project "$SA_PROJECT_ID" --json 2>"$GROUPS_ERR_FILE" || true)"
+            RESOLVED_GROUPS_JSON="$(REQ_GROUPS="$GROUPS" GROUPS_JSON="$GROUPS_JSON" node -e '
+              const req = (process.env.REQ_GROUPS || "").split(",").map(s => s.trim()).filter(Boolean);
+              const raw = (process.env.GROUPS_JSON || "").trim();
+              let parsed;
+              try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = null; }
+              if (!parsed || parsed.status !== "success" || !parsed.result || !Array.isArray(parsed.result.groups)) {
+                console.log(JSON.stringify({ status: "lookup_failed", groups: req, rawCount: 0 }));
+                process.exit(0);
+              }
+              const actual = parsed.result.groups.map(g => ({
+                alias: (g.name || "").split("/").pop() || "",
+                displayName: g.displayName || "",
+                testerCount: g.testerCount || 0
+              })).filter(g => g.alias);
+              console.error(`Found ${actual.length} Firebase App Distribution group(s) in project: ` +
+                actual.map(g => `alias="${g.alias}" (displayName="${g.displayName}", testers=${g.testerCount})`).join(", "));
+              const resolved = [];
+              const missing = [];
+              for (const r of req) {
+                const rl = r.toLowerCase();
+                const hit =
+                  actual.find(g => g.alias === r) ||
+                  actual.find(g => g.alias.toLowerCase() === rl) ||
+                  actual.find(g => g.displayName === r) ||
+                  actual.find(g => g.displayName.toLowerCase() === rl);
+                if (hit) {
+                  if (hit.alias !== r) {
+                    console.error(`::notice::Resolved FIREBASE_GROUPS entry to immutable group alias "${hit.alias}" (displayName="${hit.displayName}").`);
+                  }
+                  resolved.push(hit.alias);
+                } else {
+                  missing.push(r);
+                }
+              }
+              console.log(JSON.stringify({
+                status: missing.length === 0 ? "ok" : "missing",
+                groups: [...new Set(resolved)],
+                missingCount: missing.length,
+                actualCount: actual.length
+              }));
+            ')"
+            LOOKUP_STATUS="$(node -e 'console.log(JSON.parse(process.argv[1]).status)' "$RESOLVED_GROUPS_JSON")"
+            if [ "$LOOKUP_STATUS" = "lookup_failed" ]; then
+              echo "::warning::Could not list Firebase App Distribution groups (proceeding with configured FIREBASE_GROUPS)."
+              if [ -s "$GROUPS_ERR_FILE" ]; then
+                tail -n 10 "$GROUPS_ERR_FILE" || true
+              fi
+            elif [ "$LOOKUP_STATUS" = "missing" ]; then
+              RESOLVED_ONLY="$(node -e 'console.log(JSON.parse(process.argv[1]).groups.join(","))' "$RESOLVED_GROUPS_JSON")"
+              MISSING_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).missingCount)' "$RESOLVED_GROUPS_JSON")"
+              if [ -n "$RESOLVED_ONLY" ]; then
+                echo "::warning::${MISSING_COUNT} FIREBASE_GROUPS entry(ies) did not match any existing Firebase group; using matched alias(es)."
+                GROUPS="$RESOLVED_ONLY"
+              else
+                echo "::error::None of the configured FIREBASE_GROUPS entries match an existing group alias or displayName in Firebase project '${SA_PROJECT_ID}'. Check the listed groups above."
+                exit 1
+              fi
+            else
+              GROUPS="$(node -e 'console.log(JSON.parse(process.argv[1]).groups.join(","))' "$RESOLVED_GROUPS_JSON")"
+            fi
+            rm -f "$GROUPS_ERR_FILE"
+          fi
 
           if [ -n "${INPUT_RELEASE_NOTES:-}" ]; then
             NOTES="$INPUT_RELEASE_NOTES"
@@ -835,4 +903,4 @@ jobs:
       - name: Cleanup Temporary Firebase Credentials
         if: always()
         run: |
-          rm -f "${RUNNER_TEMP}/firebase-sa.json"
+          rm -f "${RUNNER_TEMP}/firebase-sa.json" "${RUNNER_TEMP}/fb-groups-err.log"
