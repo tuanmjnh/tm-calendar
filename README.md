@@ -41,14 +41,19 @@
 
 ## CI/CD GitHub Actions & Phát hành CH Play
 
-Workflow `.github/workflows/android-release.yml` tự động chạy kiểm thử, build `TMCalendar-release.apk` và `TMCalendar-release.aab`, đồng thời tạo **GitHub Release** khi đẩy tag `v*` (ví dụ `git tag v1.0.0 && git push origin v1.0.0`) hoặc chạy tay `workflow_dispatch`.
+Workflow `.github/workflows/android-release.yml` gồm 4 job tách biệt theo nguyên tắc quyền tối thiểu (`contents: read` mặc định, chỉ `publish_release` có `contents: write`):
+1. **Validate (`validate`)**: Cài JDK 21, Android SDK 37.0 + Build Tools 37.0.0 (`android-actions/setup-android@v4`), Gradle `9.3.1` (đồng bộ với `gradle/wrapper/gradle-wrapper.properties` vì repository GitHub hiện không kèm `gradlew`/`gradle-wrapper.jar`), chạy unit test + Robolectric và Android Lint.
+2. **Build Debug (`build_debug`)**: Đóng gói và xác minh chữ ký/metadata `TMCalendar-debug.apk`.
+3. **Build Release (`build_release`)**: Xác minh keystore sản xuất (nếu không phải PR), đóng gói và kiểm tra `TMCalendar-release.apk` cùng `TMCalendar-release.aab`. Khi thiếu Secrets trên nhánh thường/PR, CI chỉ tạo artifact **test-only** ký bằng khoá tạm (`signed_mode=ephemeral`).
+4. **Publish Release (`publish_release`)**: Chỉ chạy khi đẩy tag `v*` hoặc chạy tay `workflow_dispatch` có bật `publish_release = true` + nhập `release_tag` dạng `v*`, và **bắt buộc** `signed_mode == production` (từ chối phát hành bằng khoá tạm).
 
 ### Cấu hình khoá ký phát hành (Upload Key) trong GitHub Secrets
-Để file `.aab` / `.apk` ký bằng chính Upload Key của bạn khi đưa lên Google Play Console, hãy thêm 3 Secrets trong **Settings → Secrets and variables → Actions**:
+Để phát hành `.aab` / `.apk` sản xuất và tạo GitHub Release, thêm 3 Secrets trong **Settings → Secrets and variables → Actions**:
 1. `RELEASE_KEYSTORE_BASE64`: Chuỗi Base64 của tệp `.jks` có alias `upload` (`base64 -w0 my-upload-key.jks`).
 2. `STORE_PASSWORD`: Mật khẩu keystore.
 3. `KEY_PASSWORD`: Mật khẩu alias `upload`.
 
 ### Tải lên Google Play Console (CH Play)
 - Google Play Console yêu cầu tệp **Android App Bundle (`.aab`)** thay cho `.apk` đối với ứng dụng mới.
-- Tải tệp `TMCalendar-release.aab` từ mục **GitHub Releases** (hoặc **Workflow Artifacts**) và upload tại **Google Play Console → Tạo bản phát hành → Tải gói ứng dụng (.aab)**.
+- Tải tệp `TMCalendar-release.aab` (từ bản phát hành sản xuất đã ký bằng Upload Key) tại mục **GitHub Releases** và upload ở **Google Play Console → Tạo bản phát hành → Tải gói ứng dụng (.aab)**.
+

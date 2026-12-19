@@ -9,79 +9,151 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
     inputs:
+      publish_release:
+        description: 'Tạo GitHub Release (chỉ bật khi đã cấu hình đủ Production Signing Secrets)'
+        type: boolean
+        required: false
+        default: false
       release_tag:
-        description: 'Tên tag phát hành (ví dụ: v1.0.0 — để trống nếu chỉ chạy CI build)'
+        description: 'Tên tag phát hành (bắt buộc dạng v*, ví dụ: v1.0.0)'
+        type: string
         required: false
         default: ''
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  JAVA_VERSION: '21'
+  GRADLE_VERSION: '9.3.1'
+  ANDROID_PLATFORM: 'android-37.0'
+  ANDROID_BUILD_TOOLS: '37.0.0'
+  EXPECTED_APPLICATION_ID: 'com.aistudio.lichviet.vnhlqm'
+  EXPECTED_VERSION_NAME: '1.0'
+  EXPECTED_VERSION_CODE: '1'
 
 jobs:
-  build_and_release:
-    name: Test, Lint, Build APK/AAB & Release
+  validate:
+    name: Validate (Tests & Lint)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Setup Android SDK 37 & Licenses
+      - name: Setup Android SDK & Licenses
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools build-tools;37.0.0 platforms;android-37.0'
+
+      - name: Verify Android SDK Platform & Build Tools
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          mkdir -p "$SDK_ROOT/licenses"
-          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' > "$SDK_ROOT/licenses/android-sdk-license"
-          printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n' > "$SDK_ROOT/licenses/android-sdk-preview-license"
-
-          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
-          if [ -n "$SDKMANAGER" ]; then
-            echo "Using sdkmanager: $SDKMANAGER (SDK_ROOT=$SDK_ROOT)"
-            echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-            echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-            set +o pipefail
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
-            set -o pipefail
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;37.0.0" || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" || "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" || true
-          else
-            echo "Cảnh báo: không tìm thấy sdkmanager, Gradle sẽ tự tải SDK từ giấy phép đã chấp nhận."
-          fi
-          ls -la "$SDK_ROOT/platforms" || true
+          set -euo pipefail
+          test -n "${ANDROID_HOME:-}" || { echo "::error::ANDROID_HOME is not set"; exit 1; }
+          test -d "$ANDROID_HOME/platforms/$ANDROID_PLATFORM" || {
+            echo "::error::Missing required SDK platform: $ANDROID_PLATFORM in $ANDROID_HOME"
+            exit 1
+          }
+          test -d "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS" || {
+            echo "::error::Missing required Build Tools: $ANDROID_BUILD_TOOLS in $ANDROID_HOME"
+            exit 1
+          }
+          echo "Verified Android SDK platform ($ANDROID_PLATFORM) and Build Tools ($ANDROID_BUILD_TOOLS)."
 
       - name: Setup Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.3.1'
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Resolve Gradle Command
+      - name: Verify Gradle Version Alignment & Project Configuration
         run: |
-          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
-            chmod +x gradlew
-            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
-          elif command -v gradle >/dev/null 2>&1; then
-            echo "Repo không có gradlew; sử dụng gradle: $(command -v gradle)"
-            echo "GRADLE_CMD=$(command -v gradle)" >> "$GITHUB_ENV"
-          else
-            echo "Tải Gradle 9.3.1 dự phòng..."
-            curl -fsSL https://services.gradle.org/distributions/gradle-9.3.1-bin.zip -o /tmp/gradle-9.3.1.zip
-            unzip -q /tmp/gradle-9.3.1.zip -d /tmp/gradle-dist
-            echo "GRADLE_CMD=/tmp/gradle-dist/gradle-9.3.1/bin/gradle" >> "$GITHUB_ENV"
-          fi
+          set -euo pipefail
+          grep -q "gradle-${GRADLE_VERSION}-bin.zip" gradle/wrapper/gradle-wrapper.properties || {
+            echo "::error::gradle/wrapper/gradle-wrapper.properties does not match pinned CI Gradle version ${GRADLE_VERSION}"
+            cat gradle/wrapper/gradle-wrapper.properties
+            exit 1
+          }
+          gradle --version
+          gradle projects --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+
+      - name: Run Unit & Robolectric Tests
+        run: |
+          set -euo pipefail
+          gradle :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+
+      - name: Run Android Lint
+        run: |
+          set -euo pipefail
+          gradle :app:lintDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+
+      - name: Upload Validation Reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tm-calendar-validation-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  build_debug:
+    name: Build Debug APK
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android SDK & Licenses
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools build-tools;37.0.0 platforms;android-37.0'
+
+      - name: Verify Android SDK Platform & Build Tools
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/platforms/$ANDROID_PLATFORM" || { echo "::error::Missing $ANDROID_PLATFORM"; exit 1; }
+          test -d "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS" || { echo "::error::Missing build-tools $ANDROID_BUILD_TOOLS"; exit 1; }
+
+      - name: Setup Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Prepare Debug Keystore
         run: |
+          set -euo pipefail
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
+              echo "Decoding debug.keystore from debug.keystore.base64"
               tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
             else
+              echo "Generating standard CI debug keystore (androiddebugkey)"
               keytool -genkeypair -noprompt \
                 -keystore debug.keystore \
                 -alias androiddebugkey \
@@ -91,75 +163,300 @@ jobs:
             fi
           fi
           test -s debug.keystore
+          keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android >/dev/null
+
+      - name: Build Debug APK
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+
+      - name: Verify & Stage Debug APK
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+
+          test -s "$APK" || { echo "::error::Debug APK missing or empty: $APK"; exit 1; }
+          BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK")"
+          BADGING_LINE="$(printf '%s\n' "$BADGING" | sed -n '1p')"
+          echo "Debug APK badging: $BADGING_LINE"
+          grep -q "name='${EXPECTED_APPLICATION_ID}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected applicationId in Debug APK"
+            exit 1
+          }
+          grep -q "versionCode='${EXPECTED_VERSION_CODE}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionCode in Debug APK"
+            exit 1
+          }
+          grep -q "versionName='${EXPECTED_VERSION_NAME}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionName in Debug APK"
+            exit 1
+          }
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK"
+
+          mkdir -p dist
+          cp "$APK" dist/TMCalendar-debug.apk
+          ls -lh dist/
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: tm-calendar-debug-apk
+          path: dist/TMCalendar-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build_release:
+    name: Build Release APK & AAB
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      signed_mode: ${{ steps.keystore.outputs.signed_mode }}
+      artifact_name: ${{ steps.keystore.outputs.artifact_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android SDK & Licenses
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools build-tools;37.0.0 platforms;android-37.0'
+
+      - name: Verify Android SDK Platform & Build Tools
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/platforms/$ANDROID_PLATFORM" || { echo "::error::Missing $ANDROID_PLATFORM"; exit 1; }
+          test -d "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS" || { echo "::error::Missing build-tools $ANDROID_BUILD_TOOLS"; exit 1; }
+
+      - name: Setup Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Prepare Release Signing Keystore
         id: keystore
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${{ github.workspace }}/release-upload.jks"
-            echo "KEYSTORE_PATH=${{ github.workspace }}/release-upload.jks" >> "$GITHUB_ENV"
+          set -euo pipefail
+
+          IS_RELEASE_EVENT=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] || { [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$PUBLISH_RELEASE" = "true" ]; }; then
+            IS_RELEASE_EVENT=true
+          fi
+
+          HAS_PROD_SECRETS=false
+          if [ "$EVENT_NAME" != "pull_request" ] && [ -n "${RELEASE_KEYSTORE_BASE64:-}" ] && [ -n "${SECRET_STORE_PASSWORD:-}" ] && [ -n "${SECRET_KEY_PASSWORD:-}" ]; then
+            HAS_PROD_SECRETS=true
+          fi
+
+          if [ "$HAS_PROD_SECRETS" = "true" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/release-upload.jks"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+            test -s "$KEYSTORE_FILE" || {
+              echo "::error::Decoded production keystore is empty"
+              exit 1
+            }
+
+            # Validate keystore integrity, alias 'upload', store password, and key password without printing secrets
+            STORE_PASSWORD="$SECRET_STORE_PASSWORD" KEY_PASSWORD="$SECRET_KEY_PASSWORD" \
+              keytool -list -keystore "$KEYSTORE_FILE" -alias upload -storepass:env STORE_PASSWORD >/dev/null || {
+              echo "::error::Production keystore validation failed (check RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and alias 'upload')"
+              rm -f "$KEYSTORE_FILE"
+              exit 1
+            }
+            STORE_PASSWORD="$SECRET_STORE_PASSWORD" KEY_PASSWORD="$SECRET_KEY_PASSWORD" \
+              keytool -certreq -keystore "$KEYSTORE_FILE" -alias upload -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD >/dev/null || {
+              echo "::error::Production key password validation failed (check KEY_PASSWORD for alias 'upload')"
+              rm -f "$KEYSTORE_FILE"
+              exit 1
+            }
+
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "signed_mode=production" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=tm-calendar-release-production" >> "$GITHUB_OUTPUT"
+            echo "Configured production release signing (alias: upload)."
+          elif [ "$IS_RELEASE_EVENT" = "true" ]; then
+            echo "::error::Production release requires RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets. Refusing to publish with an ephemeral keystore."
+            exit 1
           else
-            echo "Chưa có GitHub Secrets ký release; tạo keystore tạm để đóng gói APK cài đặt thử nghiệm."
+            KEYSTORE_FILE="${RUNNER_TEMP}/ci-test-only-release.jks"
+            echo "::warning::Production signing secrets unavailable (PR or unconfigured secrets). Building TEST-ONLY release artifacts with an ephemeral keystore."
+            rm -f "$KEYSTORE_FILE"
             keytool -genkeypair -noprompt \
-              -keystore "${{ github.workspace }}/ci-temp-release.jks" \
+              -keystore "$KEYSTORE_FILE" \
               -alias upload \
-              -keyalg RSA -keysize 2048 -validity 3650 \
+              -keyalg RSA -keysize 2048 -validity 30 \
               -storepass android -keypass android \
-              -dname "CN=TM Calendar CI, OU=Mobile, O=TM Calendar, L=Hanoi, C=VN"
-            echo "KEYSTORE_PATH=${{ github.workspace }}/ci-temp-release.jks" >> "$GITHUB_ENV"
+              -dname "CN=TM Calendar CI TEST-ONLY, OU=CI, O=TM Calendar, C=VN"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
             echo "signed_mode=ephemeral" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=tm-calendar-release-test-ephemeral" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run Unit & Robolectric Tests
-        run: "$GRADLE_CMD" :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
-
-      - name: Run Android Lint
-        run: "$GRADLE_CMD" :app:lintDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
-
-      - name: Build Debug APK
-        run: "$GRADLE_CMD" :app:assembleDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
-
       - name: Build Release APK & AAB
-        run: "$GRADLE_CMD" :app:assembleRelease :app:bundleRelease --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
-
-      - name: Package Release Artifacts
         run: |
+          set -euo pipefail
+          gradle :app:assembleRelease :app:bundleRelease --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+
+      - name: Verify & Stage Release APK & AAB
+        env:
+          SIGNED_MODE: ${{ steps.keystore.outputs.signed_mode }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+
+          test -s "$APK" || { echo "::error::Release APK missing or empty: $APK"; exit 1; }
+          test -s "$AAB" || { echo "::error::Release AAB missing or empty: $AAB"; exit 1; }
+
+          BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK")"
+          BADGING_LINE="$(printf '%s\n' "$BADGING" | sed -n '1p')"
+          echo "Release APK badging: $BADGING_LINE"
+          grep -q "name='${EXPECTED_APPLICATION_ID}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected applicationId in Release APK"
+            exit 1
+          }
+          grep -q "versionCode='${EXPECTED_VERSION_CODE}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionCode in Release APK"
+            exit 1
+          }
+          grep -q "versionName='${EXPECTED_VERSION_NAME}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionName in Release APK"
+            exit 1
+          }
+
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK"
+          unzip -t "$AAB" >/dev/null
+          JARSIGNER_OUT="$(jarsigner -verify "$AAB")"
+          if [[ "$JARSIGNER_OUT" != *"jar verified."* ]]; then
+            echo "::error::AAB signature verification failed"
+            printf '%s\n' "$JARSIGNER_OUT" | tail -n 20
+            exit 1
+          fi
+          echo "Verified AAB zip integrity and signature (jar verified)."
+
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/TMCalendar-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/TMCalendar-release.apk
-          cp app/build/outputs/bundle/release/app-release.aab dist/TMCalendar-release.aab
+          cp "$APK" dist/TMCalendar-release.apk
+          cp "$AAB" dist/TMCalendar-release.aab
+          cat <<EOF > dist/SIGNING_INFO.txt
+          application_id=${EXPECTED_APPLICATION_ID}
+          version_name=${EXPECTED_VERSION_NAME}
+          version_code=${EXPECTED_VERSION_CODE}
+          signed_mode=${SIGNED_MODE}
+          production_ready=$( [ "$SIGNED_MODE" = "production" ] && echo "true" || echo "false" )
+          commit_sha=${{ github.sha }}
+          EOF
           ls -lh dist/
 
-      - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v4
+      - name: Cleanup Temporary Keystore
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/release-upload.jks" "${RUNNER_TEMP}/ci-test-only-release.jks"
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v6
         with:
-          name: tm-calendar-android-artifacts
+          name: ${{ steps.keystore.outputs.artifact_name }}
           path: dist/*
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create GitHub Release (on Tag v* or Manual Release Tag)
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
-        uses: softprops/action-gh-release@v2
+  publish_release:
+    name: Publish GitHub Release
+    needs: [ build_debug, build_release ]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Validate Production Release Preconditions
+        id: release_meta
+        env:
+          SIGNED_MODE: ${{ needs.build_release.outputs.signed_mode }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ "$SIGNED_MODE" != "production" ]; then
+            echo "::error::Refusing to publish GitHub Release because signed_mode is '${SIGNED_MODE}' (expected 'production')."
+            exit 1
+          fi
+
+          TAG="$INPUT_RELEASE_TAG"
+          if [ -z "$TAG" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              TAG="$GITHUB_REF_NAME"
+            else
+              echo "::error::Manual release publishing requires release_tag starting with 'v' (e.g. v1.0.0)."
+              exit 1
+            fi
+          fi
+
+          if [[ "$TAG" != v* ]]; then
+            echo "::error::Release tag '$TAG' must start with 'v' (e.g. v1.0.0)."
+            exit 1
+          fi
+
+          echo "tag_name=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Download Production Release Artifacts
+        uses: actions/download-artifact@v7
         with:
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          name: "TM Lịch Việt (TM Calendar) ${{ github.event.inputs.release_tag || github.ref_name }}"
+          name: ${{ needs.build_release.outputs.artifact_name }}
+          path: release-dist
+
+      - name: Download Debug APK Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: tm-calendar-debug-apk
+          path: release-dist
+
+      - name: Verify Downloaded Release Files
+        run: |
+          set -euo pipefail
+          test -s release-dist/TMCalendar-release.apk
+          test -s release-dist/TMCalendar-release.aab
+          test -s release-dist/TMCalendar-debug.apk
+          ls -lh release-dist/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag_name }}
+          name: "TM Lịch Việt (TM Calendar) ${{ steps.release_meta.outputs.tag_name }}"
           generate_release_notes: true
           body: |
-            Bản phát hành tự động từ GitHub Actions cho **TM Lịch Việt / TM Calendar (Offline 100%)**.
-            - `TMCalendar-release.apk`: Cài đặt trực tiếp trên Android (hãy gỡ bản ký khác chữ ký trước nếu cài đè).
+            Bản phát hành sản xuất từ GitHub Actions cho **TM Lịch Việt / TM Calendar (Offline 100%)**.
+            - `TMCalendar-release.apk`: Cài đặt trực tiếp trên Android (ký bằng Production Upload Key).
             - `TMCalendar-release.aab`: Gói Android App Bundle chuẩn để tải lên Google Play Console (CH Play).
-            - Chế độ ký: `${{ steps.keystore.outputs.signed_mode }}` (`production` = dùng Upload Key trong GitHub Secrets; `ephemeral` = khoá tạm để test APK).
+            - `TMCalendar-debug.apk`: Bản kiểm thử Debug.
+            - Chế độ ký: `production`
           files: |
-            dist/TMCalendar-release.apk
-            dist/TMCalendar-release.aab
-            dist/TMCalendar-debug.apk
+            release-dist/TMCalendar-release.apk
+            release-dist/TMCalendar-release.aab
+            release-dist/TMCalendar-debug.apk
+            release-dist/SIGNING_INFO.txt
