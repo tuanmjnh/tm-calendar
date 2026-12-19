@@ -730,9 +730,38 @@ jobs:
             }
           ' "$SA_FILE"
 
-          CLEAN_APP_ID="$(printf '%s' "$FIREBASE_APP_ID" | xargs)"
-          TESTERS="$(printf '%s' "${INPUT_TESTERS:-${SECRET_TESTERS:-}}" | xargs)"
-          GROUPS="$(printf '%s' "${INPUT_GROUPS:-${SECRET_GROUPS:-}}" | xargs)"
+          RAW_TESTERS="${INPUT_TESTERS:-${SECRET_TESTERS:-}}"
+          RAW_GROUPS="${INPUT_GROUPS:-${SECRET_GROUPS:-}}"
+
+          CLEAN_APP_ID="$(printf '%s' "$FIREBASE_APP_ID" | tr -d '\r' | xargs)"
+
+          # Normalize comma/semicolon/newline separated lists and validate tester emails without printing secrets
+          NORM_OUT="$(RAW_TESTERS="$RAW_TESTERS" RAW_GROUPS="$RAW_GROUPS" node -e '
+            const rawTesters = process.env.RAW_TESTERS || "";
+            const rawGroups = process.env.RAW_GROUPS || "";
+            const split = (s) => [...new Set(s.split(/[,;\r\n]+/).map(x => x.trim()).filter(Boolean))];
+            const testerCandidates = split(rawTesters);
+            const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            const validTesters = testerCandidates.filter(x => emailRe.test(x));
+            const invalidTesterCount = testerCandidates.length - validTesters.length;
+            const groups = split(rawGroups);
+            if (invalidTesterCount > 0) {
+              console.error(`::warning::Ignored ${invalidTesterCount} invalid email entry(ies) in FIREBASE_TESTERS (expected comma-separated email addresses).`);
+            }
+            console.log(JSON.stringify({
+              testers: validTesters.join(","),
+              groups: groups.join(","),
+              testerCount: validTesters.length,
+              groupCount: groups.length
+            }));
+          ' )"
+
+          TESTERS="$(node -e 'console.log(JSON.parse(process.argv[1]).testers)' "$NORM_OUT")"
+          GROUPS="$(node -e 'console.log(JSON.parse(process.argv[1]).groups)' "$NORM_OUT")"
+          TESTER_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).testerCount)' "$NORM_OUT")"
+          GROUP_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).groupCount)' "$NORM_OUT")"
+
+          echo "Prepared Firebase distribution targets: valid_testers=${TESTER_COUNT}, groups=${GROUP_COUNT}"
 
           if [ -n "${INPUT_RELEASE_NOTES:-}" ]; then
             NOTES="$INPUT_RELEASE_NOTES"
@@ -744,19 +773,52 @@ jobs:
             NOTES="TM Lịch Việt v${VERSION_NAME} (${VERSION_CODE}) - ${ARTIFACT_CHOICE} (${SIGN_LABEL}) - ${SHORT_SHA:0:7}"
           fi
 
-          ARGS=(
-            appdistribution:distribute "$APK_PATH"
-            --app "$CLEAN_APP_ID"
-            --release-notes "$NOTES"
-          )
-          if [ -n "$TESTERS" ]; then
-            ARGS+=(--testers "$TESTERS")
-          fi
-          if [ -n "$GROUPS" ]; then
-            ARGS+=(--groups "$GROUPS")
-          fi
+          run_fb_distribute() {
+            local use_testers="$1"
+            local use_groups="$2"
+            local args=(
+              appdistribution:distribute "$APK_PATH"
+              --app "$CLEAN_APP_ID"
+              --release-notes "$NOTES"
+            )
+            if [ "$use_testers" = "true" ] && [ -n "$TESTERS" ]; then
+              args+=(--testers "$TESTERS")
+            fi
+            if [ "$use_groups" = "true" ] && [ -n "$GROUPS" ]; then
+              args+=(--groups "$GROUPS")
+            fi
+            GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest "${args[@]}"
+          }
 
-          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest "${ARGS[@]}"
+          DIST_RESULT="uploaded_only"
+          if [ -n "$TESTERS" ] && [ -n "$GROUPS" ]; then
+            if run_fb_distribute true true; then
+              DIST_RESULT="testers+groups"
+            else
+              echo "::warning::Combined testers+groups distribution failed. Retrying with FIREBASE_GROUPS only to isolate the 404 target..."
+              if run_fb_distribute false true; then
+                echo "::warning::FIREBASE_GROUPS succeeded, but FIREBASE_TESTERS caused the failure. Please check/remove FIREBASE_TESTERS in GitHub Secrets."
+                DIST_RESULT="groups_only_fallback"
+              else
+                echo "::warning::FIREBASE_GROUPS only also failed. Retrying with FIREBASE_TESTERS only..."
+                if run_fb_distribute true false; then
+                  echo "::warning::FIREBASE_TESTERS succeeded, but FIREBASE_GROUPS caused the failure. Verify the exact group alias in Firebase App Distribution -> Testers & Groups."
+                  DIST_RESULT="testers_only_fallback"
+                else
+                  echo "::error::Both FIREBASE_GROUPS and FIREBASE_TESTERS failed during distribution. Verify app onboarding, Service Account role (Firebase App Distribution Admin), exact group alias, and tester emails."
+                  exit 1
+                fi
+              fi
+            fi
+          elif [ -n "$GROUPS" ]; then
+            run_fb_distribute false true
+            DIST_RESULT="groups_only"
+          elif [ -n "$TESTERS" ]; then
+            run_fb_distribute true false
+            DIST_RESULT="testers_only"
+          else
+            run_fb_distribute false false
+          fi
 
           {
             echo "### Firebase App Distribution"
@@ -765,8 +827,9 @@ jobs:
             echo "| Version | \`${VERSION_NAME} (${VERSION_CODE})\` |"
             echo "| Artifact | \`${APK_FILENAME}\` |"
             echo "| Signing | \`$( [ "$ARTIFACT_CHOICE" = "debug" ] && echo "debug" || echo "$RELEASE_SIGNED_MODE" )\` |"
-            echo "| Testers specified | \`$( [ -n "$TESTERS" ] && echo "yes" || echo "no" )\` |"
-            echo "| Groups specified | \`$( [ -n "$GROUPS" ] && echo "yes" || echo "no" )\` |"
+            echo "| Valid testers | \`${TESTER_COUNT}\` |"
+            echo "| Groups | \`${GROUP_COUNT}\` |"
+            echo "| Distribution result | \`${DIST_RESULT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cleanup Temporary Firebase Credentials
