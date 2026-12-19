@@ -622,7 +622,7 @@ jobs:
   distribute_firebase:
     name: Distribute to Firebase App Distribution
     needs: [ validate, build_debug, build_release ]
-    if: (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase == true) || startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -631,6 +631,7 @@ jobs:
         id: fb_check
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
           DISTRIBUTE_INPUT: ${{ inputs.distribute_firebase }}
           INPUT_ARTIFACT: ${{ inputs.firebase_artifact }}
           RELEASE_ARTIFACT_NAME: ${{ needs.build_release.outputs.artifact_name }}
@@ -655,9 +656,13 @@ jobs:
             exit 1
           fi
 
-          ARTIFACT_CHOICE="release"
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_ARTIFACT:-}" ]; then
             ARTIFACT_CHOICE="$INPUT_ARTIFACT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]] || [ "$RELEASE_SIGNED_MODE" = "production" ]; then
+            ARTIFACT_CHOICE="release"
+          else
+            ARTIFACT_CHOICE="debug"
+            echo "::notice::No production signing secrets on branch push; automatically uploading TMCalendar-debug.apk to Firebase App Distribution."
           fi
 
           if [ "$ARTIFACT_CHOICE" = "debug" ]; then
