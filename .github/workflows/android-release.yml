@@ -215,16 +215,38 @@ jobs:
             -PVERSION_CODE="$VERSION_CODE" \
             --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
 
+      - name: Cache Robolectric Android Runtime
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
       - name: Run Unit & Robolectric Tests
         env:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
-          gradle :app:testDebugUnitTest \
-            -PVERSION_NAME="$VERSION_NAME" \
-            -PVERSION_CODE="$VERSION_CODE" \
-            --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+          LOG_FILE="${RUNNER_TEMP}/unit-test.log"
+          run_tests() {
+            gradle :app:testDebugUnitTest \
+              -PVERSION_NAME="$VERSION_NAME" \
+              -PVERSION_CODE="$VERSION_CODE" \
+              --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace \
+              2>&1 | tee "$LOG_FILE"
+          }
+          if ! run_tests; then
+            if grep -q "MavenArtifactFetcher" "$LOG_FILE"; then
+              echo "::warning::Robolectric hit a transient Maven Central HTTP error (MavenArtifactFetcher). Waiting 10s and retrying once..."
+              sleep 10
+              run_tests
+            else
+              exit 1
+            fi
+          fi
+          rm -f "$LOG_FILE"
 
       - name: Run Android Lint
         env:
