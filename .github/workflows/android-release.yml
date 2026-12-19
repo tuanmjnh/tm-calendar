@@ -37,19 +37,24 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Không tìm thấy sdkmanager trong $SDK_ROOT"
-            exit 1
+          mkdir -p "$SDK_ROOT/licenses"
+          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' > "$SDK_ROOT/licenses/android-sdk-license"
+          printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n' > "$SDK_ROOT/licenses/android-sdk-preview-license"
+
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER (SDK_ROOT=$SDK_ROOT)"
+            echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+            echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+            set -o pipefail
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;37.0.0" || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" || "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" || true
+          else
+            echo "Cảnh báo: không tìm thấy sdkmanager, Gradle sẽ tự tải SDK từ giấy phép đã chấp nhận."
           fi
-          echo "Using sdkmanager: $SDKMANAGER (SDK_ROOT=$SDK_ROOT)"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
-          set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "build-tools;37.0.0" || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-37.0" || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-37" || true
+          ls -la "$SDK_ROOT/platforms" || true
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -61,9 +66,14 @@ jobs:
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
             echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          elif command -v gradle >/dev/null 2>&1; then
+            echo "Repo không có gradlew; sử dụng gradle: $(command -v gradle)"
+            echo "GRADLE_CMD=$(command -v gradle)" >> "$GITHUB_ENV"
           else
-            echo "Repo không có sẵn gradlew/gradle-wrapper.jar; dùng lệnh gradle 9.3.1 từ setup-gradle."
-            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+            echo "Tải Gradle 9.3.1 dự phòng..."
+            curl -fsSL https://services.gradle.org/distributions/gradle-9.3.1-bin.zip -o /tmp/gradle-9.3.1.zip
+            unzip -q /tmp/gradle-9.3.1.zip -d /tmp/gradle-dist
+            echo "GRADLE_CMD=/tmp/gradle-dist/gradle-9.3.1/bin/gradle" >> "$GITHUB_ENV"
           fi
 
       - name: Prepare Debug Keystore
@@ -80,6 +90,7 @@ jobs:
                 -dname "CN=Android Debug, O=Android, C=US"
             fi
           fi
+          test -s debug.keystore
 
       - name: Prepare Release Signing Keystore
         id: keystore
@@ -109,16 +120,16 @@ jobs:
           fi
 
       - name: Run Unit & Robolectric Tests
-        run: "$GRADLE_CMD" :app:testDebugUnitTest --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Run Android Lint
-        run: "$GRADLE_CMD" :app:lintDebug --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:lintDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Build Debug APK
-        run: "$GRADLE_CMD" :app:assembleDebug --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:assembleDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Build Release APK & AAB
-        run: "$GRADLE_CMD" :app:assembleRelease :app:bundleRelease --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+        run: "$GRADLE_CMD" :app:assembleRelease :app:bundleRelease --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Package Release Artifacts
         run: |
