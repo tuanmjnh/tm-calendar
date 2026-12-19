@@ -724,6 +724,8 @@ jobs:
           FIREBASE_SERVICE_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_CREDENTIALS }}
           SECRET_TESTERS: ${{ secrets.FIREBASE_TESTERS }}
           SECRET_GROUPS: ${{ secrets.FIREBASE_GROUPS }}
+          VAR_TESTERS: ${{ vars.FIREBASE_TESTERS }}
+          VAR_GROUPS: ${{ vars.FIREBASE_GROUPS }}
           INPUT_TESTERS: ${{ inputs.firebase_testers }}
           INPUT_GROUPS: ${{ inputs.firebase_groups }}
           INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
@@ -753,8 +755,18 @@ jobs:
             console.log(data.project_id);
           ' "$SA_FILE")"
 
-          RAW_TESTERS="${INPUT_TESTERS:-${SECRET_TESTERS:-}}"
-          RAW_GROUPS="${INPUT_GROUPS:-${SECRET_GROUPS:-}}"
+          RAW_TESTERS="${INPUT_TESTERS:-${VAR_TESTERS:-${SECRET_TESTERS:-}}}"
+          RAW_GROUPS="${INPUT_GROUPS:-${VAR_GROUPS:-${SECRET_GROUPS:-}}}"
+
+          GROUP_SOURCE="none"
+          if [ -n "${INPUT_GROUPS:-}" ]; then GROUP_SOURCE="workflow_input";
+          elif [ -n "${VAR_GROUPS:-}" ]; then GROUP_SOURCE="repository_variable";
+          elif [ -n "${SECRET_GROUPS:-}" ]; then GROUP_SOURCE="repository_secret"; fi
+
+          TESTER_SOURCE="none"
+          if [ -n "${INPUT_TESTERS:-}" ]; then TESTER_SOURCE="workflow_input";
+          elif [ -n "${VAR_TESTERS:-}" ]; then TESTER_SOURCE="repository_variable";
+          elif [ -n "${SECRET_TESTERS:-}" ]; then TESTER_SOURCE="repository_secret"; fi
 
           CLEAN_APP_ID="$(printf '%s' "$FIREBASE_APP_ID" | tr -d '\r' | xargs)"
 
@@ -795,7 +807,7 @@ jobs:
           GROUP_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).groupCount)' "$NORM_OUT")"
           RAW_GROUP_META="$(node -e 'const o = JSON.parse(process.argv[1]); console.log(`rawLen=${o.rawGroupLength}, control=${o.hasControlInRawGroups}, nonAscii=${o.hasNonAsciiInRawGroups}`);' "$NORM_OUT")"
 
-          echo "Prepared Firebase distribution targets: project=${SA_PROJECT_ID}, valid_testers=${TESTER_COUNT}, groups=${GROUP_COUNT} (${RAW_GROUP_META})"
+          echo "Prepared Firebase distribution targets: project=${SA_PROJECT_ID}, valid_testers=${TESTER_COUNT} (source=${TESTER_SOURCE}), groups=${GROUP_COUNT} (source=${GROUP_SOURCE}, ${RAW_GROUP_META})"
 
           # Resolve group display names / case differences to actual immutable Firebase group aliases
           if [ -n "$GROUPS" ]; then
