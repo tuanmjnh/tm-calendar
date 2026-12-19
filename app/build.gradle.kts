@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -10,6 +11,33 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+val versionProperties = Properties().apply {
+  val versionFile = rootProject.file("version.properties")
+  if (versionFile.exists()) {
+    versionFile.inputStream().use(::load)
+  }
+}
+
+val resolvedVersionName: String = (
+  providers.gradleProperty("VERSION_NAME").orNull
+    ?: providers.environmentVariable("VERSION_NAME").orNull
+    ?: listOf("VERSION_MAJOR", "VERSION_MINOR", "VERSION_PATCH")
+      .map { key -> versionProperties.getProperty(key)?.trim() ?: error("Missing $key in version.properties") }
+      .joinToString(".")
+).trim().also {
+  require(it.isNotEmpty()) { "VERSION_NAME must not be empty" }
+}
+
+val resolvedVersionCode: Int = (
+  providers.gradleProperty("VERSION_CODE").orNull
+    ?: providers.environmentVariable("VERSION_CODE").orNull
+    ?: versionProperties.getProperty("VERSION_CODE")
+    ?: error("Missing VERSION_CODE in version.properties")
+).trim().let { raw ->
+  raw.toIntOrNull()?.takeIf { it >= 1 }
+    ?: error("VERSION_CODE must be a positive integer, got: '$raw'")
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
@@ -18,8 +46,8 @@ android {
     applicationId = "com.aistudio.lichviet.vnhlqm"
     minSdk = 26
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

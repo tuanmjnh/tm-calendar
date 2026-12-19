@@ -49,7 +49,7 @@ fun AboutScreen(
             Column {
                 Text("GIỚI THIỆU & NGUỒN LỊCH", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Phiên bản ${BuildConfig.VERSION_NAME} · Offline 100%",
+                    "Phiên bản ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Offline 100%",
                     style = MaterialTheme.typography.bodySmall,
                     color = config.accent
                 )

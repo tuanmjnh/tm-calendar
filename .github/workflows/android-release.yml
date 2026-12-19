@@ -19,6 +19,39 @@ on:
         type: string
         required: false
         default: ''
+      version_code:
+        description: 'Ghi đè versionCode thủ công (để trống để tự tăng theo version.properties + run_number)'
+        type: string
+        required: false
+        default: ''
+      distribute_firebase:
+        description: 'Đẩy bản test lên Firebase App Distribution (không cần thêm Firebase SDK vào app)'
+        type: boolean
+        required: false
+        default: false
+      firebase_artifact:
+        description: 'Chọn gói APK đẩy lên Firebase App Distribution'
+        type: choice
+        required: false
+        default: release
+        options:
+          - release
+          - debug
+      firebase_testers:
+        description: 'Email tester (phân cách bằng dấu phẩy; để trống sẽ dùng secret FIREBASE_TESTERS)'
+        type: string
+        required: false
+        default: ''
+      firebase_groups:
+        description: 'Nhóm tester trên Firebase (để trống sẽ dùng secret FIREBASE_GROUPS)'
+        type: string
+        required: false
+        default: ''
+      release_notes:
+        description: 'Ghi chú phát hành cho Firebase App Distribution (tùy chọn)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -33,18 +66,105 @@ env:
   ANDROID_PLATFORM: 'android-37.0'
   ANDROID_BUILD_TOOLS: '37.0.0'
   EXPECTED_APPLICATION_ID: 'com.aistudio.lichviet.vnhlqm'
-  EXPECTED_VERSION_NAME: '1.0'
-  EXPECTED_VERSION_CODE: '1'
 
 jobs:
   validate:
     name: Validate (Tests & Lint)
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      version_source: ${{ steps.version.outputs.version_source }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - name: Resolve & Validate App Version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          VERSION_FILE="version.properties"
+          test -f "$VERSION_FILE" || {
+            echo "::error::Missing $VERSION_FILE at repository root"
+            exit 1
+          }
+
+          read_prop() {
+            local key="$1"
+            local val
+            val="$(grep -E "^${key}=" "$VERSION_FILE" | tail -n 1 | cut -d'=' -f2- | tr -d '\r' | xargs || true)"
+            if [ -z "$val" ]; then
+              echo "::error::Missing '${key}' in $VERSION_FILE"
+              exit 1
+            fi
+            printf '%s' "$val"
+          }
+
+          VERSION_MAJOR="$(read_prop VERSION_MAJOR)"
+          VERSION_MINOR="$(read_prop VERSION_MINOR)"
+          VERSION_PATCH="$(read_prop VERSION_PATCH)"
+          BASE_VERSION_CODE="$(read_prop VERSION_CODE)"
+
+          [[ "$VERSION_MAJOR" =~ ^[0-9]+$ ]] || { echo "::error::Invalid VERSION_MAJOR: '$VERSION_MAJOR'"; exit 1; }
+          [[ "$VERSION_MINOR" =~ ^[0-9]+$ ]] || { echo "::error::Invalid VERSION_MINOR: '$VERSION_MINOR'"; exit 1; }
+          [[ "$VERSION_PATCH" =~ ^[0-9]+$ ]] || { echo "::error::Invalid VERSION_PATCH: '$VERSION_PATCH'"; exit 1; }
+          [[ "$BASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid VERSION_CODE: '$BASE_VERSION_CODE'"; exit 1; }
+
+          EFFECTIVE_TAG=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            EFFECTIVE_TAG="$GITHUB_REF_NAME"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_RELEASE_TAG:-}" ]; then
+            EFFECTIVE_TAG="$(printf '%s' "$INPUT_RELEASE_TAG" | xargs)"
+          fi
+
+          if [ -n "$EFFECTIVE_TAG" ]; then
+            [[ "$EFFECTIVE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+              echo "::error::Invalid release tag '${EFFECTIVE_TAG}'. Expected SemVer format like v1.0.0 or v1.2.0-beta.1"
+              exit 1
+            }
+            VERSION_NAME="${EFFECTIVE_TAG#v}"
+            VERSION_SOURCE="tag:${EFFECTIVE_TAG}"
+          else
+            VERSION_NAME="${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}"
+            VERSION_SOURCE="version.properties"
+          fi
+
+          if [ -n "${INPUT_VERSION_CODE:-}" ]; then
+            CLEAN_INPUT_CODE="$(printf '%s' "$INPUT_VERSION_CODE" | xargs)"
+            [[ "$CLEAN_INPUT_CODE" =~ ^[1-9][0-9]*$ ]] || {
+              echo "::error::Invalid manual version_code '${CLEAN_INPUT_CODE}'. Must be a positive integer."
+              exit 1
+            }
+            VERSION_CODE="$CLEAN_INPUT_CODE"
+            VERSION_CODE_SOURCE="manual"
+          else
+            VERSION_CODE="$(( BASE_VERSION_CODE + RUN_NUMBER ))"
+            VERSION_CODE_SOURCE="auto(base=${BASE_VERSION_CODE}+run=${RUN_NUMBER})"
+          fi
+
+          echo "Resolved version: ${VERSION_NAME} (${VERSION_CODE}) [name=${VERSION_SOURCE}, code=${VERSION_CODE_SOURCE}]"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_source=${VERSION_SOURCE}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### App Version Resolved"
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| \`versionName\` | \`${VERSION_NAME}\` |"
+            echo "| \`versionCode\` | \`${VERSION_CODE}\` |"
+            echo "| Name source | \`${VERSION_SOURCE}\` |"
+            echo "| Code source | \`${VERSION_CODE_SOURCE}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -79,6 +199,9 @@ jobs:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Verify Gradle Version Alignment & Project Configuration
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
           grep -q "gradle-${GRADLE_VERSION}-bin.zip" gradle/wrapper/gradle-wrapper.properties || {
@@ -87,17 +210,32 @@ jobs:
             exit 1
           }
           gradle --version
-          gradle projects --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+          gradle projects \
+            -PVERSION_NAME="$VERSION_NAME" \
+            -PVERSION_CODE="$VERSION_CODE" \
+            --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
 
       - name: Run Unit & Robolectric Tests
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
-          gradle :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+          gradle :app:testDebugUnitTest \
+            -PVERSION_NAME="$VERSION_NAME" \
+            -PVERSION_CODE="$VERSION_CODE" \
+            --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Run Android Lint
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
-          gradle :app:lintDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+          gradle :app:lintDebug \
+            -PVERSION_NAME="$VERSION_NAME" \
+            -PVERSION_CODE="$VERSION_CODE" \
+            --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Upload Validation Reports
         if: always()
@@ -166,11 +304,20 @@ jobs:
           keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android >/dev/null
 
       - name: Build Debug APK
+        env:
+          VERSION_NAME: ${{ needs.validate.outputs.version_name }}
+          VERSION_CODE: ${{ needs.validate.outputs.version_code }}
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+          gradle :app:assembleDebug \
+            -PVERSION_NAME="$VERSION_NAME" \
+            -PVERSION_CODE="$VERSION_CODE" \
+            --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Verify & Stage Debug APK
+        env:
+          VERSION_NAME: ${{ needs.validate.outputs.version_name }}
+          VERSION_CODE: ${{ needs.validate.outputs.version_code }}
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
@@ -184,12 +331,12 @@ jobs:
             echo "::error::Unexpected applicationId in Debug APK"
             exit 1
           }
-          grep -q "versionCode='${EXPECTED_VERSION_CODE}'" <<<"$BADGING_LINE" || {
-            echo "::error::Unexpected versionCode in Debug APK"
+          grep -q "versionCode='${VERSION_CODE}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionCode in Debug APK (expected ${VERSION_CODE})"
             exit 1
           }
-          grep -q "versionName='${EXPECTED_VERSION_NAME}'" <<<"$BADGING_LINE" || {
-            echo "::error::Unexpected versionName in Debug APK"
+          grep -q "versionName='${VERSION_NAME}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionName in Debug APK (expected ${VERSION_NAME})"
             exit 1
           }
           "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK"
@@ -314,13 +461,22 @@ jobs:
           fi
 
       - name: Build Release APK & AAB
+        env:
+          VERSION_NAME: ${{ needs.validate.outputs.version_name }}
+          VERSION_CODE: ${{ needs.validate.outputs.version_code }}
         run: |
           set -euo pipefail
-          gradle :app:assembleRelease :app:bundleRelease --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+          gradle :app:assembleRelease :app:bundleRelease \
+            -PVERSION_NAME="$VERSION_NAME" \
+            -PVERSION_CODE="$VERSION_CODE" \
+            --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Verify & Stage Release APK & AAB
         env:
           SIGNED_MODE: ${{ steps.keystore.outputs.signed_mode }}
+          VERSION_NAME: ${{ needs.validate.outputs.version_name }}
+          VERSION_CODE: ${{ needs.validate.outputs.version_code }}
+          VERSION_SOURCE: ${{ needs.validate.outputs.version_source }}
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -337,12 +493,12 @@ jobs:
             echo "::error::Unexpected applicationId in Release APK"
             exit 1
           }
-          grep -q "versionCode='${EXPECTED_VERSION_CODE}'" <<<"$BADGING_LINE" || {
-            echo "::error::Unexpected versionCode in Release APK"
+          grep -q "versionCode='${VERSION_CODE}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionCode in Release APK (expected ${VERSION_CODE})"
             exit 1
           }
-          grep -q "versionName='${EXPECTED_VERSION_NAME}'" <<<"$BADGING_LINE" || {
-            echo "::error::Unexpected versionName in Release APK"
+          grep -q "versionName='${VERSION_NAME}'" <<<"$BADGING_LINE" || {
+            echo "::error::Unexpected versionName in Release APK (expected ${VERSION_NAME})"
             exit 1
           }
 
@@ -361,8 +517,9 @@ jobs:
           cp "$AAB" dist/TMCalendar-release.aab
           cat <<EOF > dist/SIGNING_INFO.txt
           application_id=${EXPECTED_APPLICATION_ID}
-          version_name=${EXPECTED_VERSION_NAME}
-          version_code=${EXPECTED_VERSION_CODE}
+          version_name=${VERSION_NAME}
+          version_code=${VERSION_CODE}
+          version_source=${VERSION_SOURCE}
           signed_mode=${SIGNED_MODE}
           production_ready=$( [ "$SIGNED_MODE" = "production" ] && echo "true" || echo "false" )
           commit_sha=${{ github.sha }}
@@ -384,7 +541,7 @@ jobs:
 
   publish_release:
     name: Publish GitHub Release
-    needs: [ build_debug, build_release ]
+    needs: [ validate, build_debug, build_release ]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -451,6 +608,7 @@ jobs:
           generate_release_notes: true
           body: |
             Bản phát hành sản xuất từ GitHub Actions cho **TM Lịch Việt / TM Calendar (Offline 100%)**.
+            - Phiên bản: `${{ needs.validate.outputs.version_name }}` (`versionCode: ${{ needs.validate.outputs.version_code }}`)
             - `TMCalendar-release.apk`: Cài đặt trực tiếp trên Android (ký bằng Production Upload Key).
             - `TMCalendar-release.aab`: Gói Android App Bundle chuẩn để tải lên Google Play Console (CH Play).
             - `TMCalendar-debug.apk`: Bản kiểm thử Debug.
@@ -460,3 +618,153 @@ jobs:
             release-dist/TMCalendar-release.aab
             release-dist/TMCalendar-debug.apk
             release-dist/SIGNING_INFO.txt
+
+  distribute_firebase:
+    name: Distribute to Firebase App Distribution
+    needs: [ validate, build_debug, build_release ]
+    if: (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase == true) || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check Firebase App Distribution Configuration
+        id: fb_check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISTRIBUTE_INPUT: ${{ inputs.distribute_firebase }}
+          INPUT_ARTIFACT: ${{ inputs.firebase_artifact }}
+          RELEASE_ARTIFACT_NAME: ${{ needs.build_release.outputs.artifact_name }}
+          RELEASE_SIGNED_MODE: ${{ needs.build_release.outputs.signed_mode }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SERVICE_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_CREDENTIALS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_APP_ID:-}" ] || [ -z "${FIREBASE_SERVICE_CREDENTIALS:-}" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DISTRIBUTE_INPUT" = "true" ]; then
+              echo "::error::Firebase App Distribution requires FIREBASE_APP_ID and FIREBASE_SERVICE_CREDENTIALS secrets in GitHub Settings."
+              exit 1
+            fi
+            echo "::notice::FIREBASE_APP_ID / FIREBASE_SERVICE_CREDENTIALS not configured; skipping optional Firebase App Distribution."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CLEAN_APP_ID="$(printf '%s' "$FIREBASE_APP_ID" | xargs)"
+          if [[ ! "$CLEAN_APP_ID" =~ ^[0-9]+:[0-9]+:android:[0-9A-Fa-f]+$ ]]; then
+            echo "::error::Invalid FIREBASE_APP_ID format. Expected Android App ID like 1:1234567890:android:abcdef1234567890."
+            exit 1
+          fi
+
+          ARTIFACT_CHOICE="release"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_ARTIFACT:-}" ]; then
+            ARTIFACT_CHOICE="$INPUT_ARTIFACT"
+          fi
+
+          if [ "$ARTIFACT_CHOICE" = "debug" ]; then
+            DOWNLOAD_NAME="tm-calendar-debug-apk"
+            APK_FILENAME="TMCalendar-debug.apk"
+          else
+            DOWNLOAD_NAME="$RELEASE_ARTIFACT_NAME"
+            APK_FILENAME="TMCalendar-release.apk"
+            if [ "$RELEASE_SIGNED_MODE" != "production" ]; then
+              echo "::warning::Uploading test release APK signed with an ephemeral keystore. Testers may need to uninstall a previous build before installing."
+            fi
+          fi
+
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "artifact_choice=${ARTIFACT_CHOICE}" >> "$GITHUB_OUTPUT"
+          echo "download_artifact_name=${DOWNLOAD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Download APK Artifact for Firebase
+        if: steps.fb_check.outputs.enabled == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ steps.fb_check.outputs.download_artifact_name }}
+          path: fb-dist
+
+      - name: Set up Node.js 24
+        if: steps.fb_check.outputs.enabled == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Upload APK to Firebase App Distribution
+        if: steps.fb_check.outputs.enabled == 'true'
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SERVICE_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_CREDENTIALS }}
+          SECRET_TESTERS: ${{ secrets.FIREBASE_TESTERS }}
+          SECRET_GROUPS: ${{ secrets.FIREBASE_GROUPS }}
+          INPUT_TESTERS: ${{ inputs.firebase_testers }}
+          INPUT_GROUPS: ${{ inputs.firebase_groups }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+          APK_FILENAME: ${{ steps.fb_check.outputs.apk_filename }}
+          ARTIFACT_CHOICE: ${{ steps.fb_check.outputs.artifact_choice }}
+          VERSION_NAME: ${{ needs.validate.outputs.version_name }}
+          VERSION_CODE: ${{ needs.validate.outputs.version_code }}
+          RELEASE_SIGNED_MODE: ${{ needs.build_release.outputs.signed_mode }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          APK_PATH="fb-dist/${APK_FILENAME}"
+          test -s "$APK_PATH" || { echo "::error::APK missing or empty: $APK_PATH"; exit 1; }
+
+          SA_FILE="${RUNNER_TEMP}/firebase-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_CREDENTIALS" > "$SA_FILE"
+          chmod 600 "$SA_FILE"
+
+          # Validate JSON service account shape without printing any secret contents
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (!data.project_id || !data.client_email || !data.private_key) {
+              console.error("::error::FIREBASE_SERVICE_CREDENTIALS JSON is missing project_id, client_email, or private_key.");
+              process.exit(1);
+            }
+          ' "$SA_FILE"
+
+          CLEAN_APP_ID="$(printf '%s' "$FIREBASE_APP_ID" | xargs)"
+          TESTERS="$(printf '%s' "${INPUT_TESTERS:-${SECRET_TESTERS:-}}" | xargs)"
+          GROUPS="$(printf '%s' "${INPUT_GROUPS:-${SECRET_GROUPS:-}}" | xargs)"
+
+          if [ -n "${INPUT_RELEASE_NOTES:-}" ]; then
+            NOTES="$INPUT_RELEASE_NOTES"
+          else
+            SIGN_LABEL="debug"
+            if [ "$ARTIFACT_CHOICE" = "release" ]; then
+              SIGN_LABEL="$RELEASE_SIGNED_MODE"
+            fi
+            NOTES="TM Lịch Việt v${VERSION_NAME} (${VERSION_CODE}) - ${ARTIFACT_CHOICE} (${SIGN_LABEL}) - ${SHORT_SHA:0:7}"
+          fi
+
+          ARGS=(
+            appdistribution:distribute "$APK_PATH"
+            --app "$CLEAN_APP_ID"
+            --release-notes "$NOTES"
+          )
+          if [ -n "$TESTERS" ]; then
+            ARGS+=(--testers "$TESTERS")
+          fi
+          if [ -n "$GROUPS" ]; then
+            ARGS+=(--groups "$GROUPS")
+          fi
+
+          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest "${ARGS[@]}"
+
+          {
+            echo "### Firebase App Distribution"
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Version | \`${VERSION_NAME} (${VERSION_CODE})\` |"
+            echo "| Artifact | \`${APK_FILENAME}\` |"
+            echo "| Signing | \`$( [ "$ARTIFACT_CHOICE" = "debug" ] && echo "debug" || echo "$RELEASE_SIGNED_MODE" )\` |"
+            echo "| Testers specified | \`$( [ -n "$TESTERS" ] && echo "yes" || echo "no" )\` |"
+            echo "| Groups specified | \`$( [ -n "$GROUPS" ] && echo "yes" || echo "no" )\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup Temporary Firebase Credentials
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/firebase-sa.json"

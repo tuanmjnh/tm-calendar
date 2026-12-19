@@ -39,13 +39,29 @@
 ./gradlew :app:bundleRelease
 ```
 
-## CI/CD GitHub Actions & Phát hành CH Play
+## Quản lý phiên bản tự động (`version.properties`)
 
-Workflow `.github/workflows/android-release.yml` gồm 4 job tách biệt theo nguyên tắc quyền tối thiểu (`contents: read` mặc định, chỉ `publish_release` có `contents: write`):
-1. **Validate (`validate`)**: Cài JDK 21, Android SDK 37.0 + Build Tools 37.0.0 (`android-actions/setup-android@v4`), Gradle `9.3.1` (đồng bộ với `gradle/wrapper/gradle-wrapper.properties` vì repository GitHub hiện không kèm `gradlew`/`gradle-wrapper.jar`), chạy unit test + Robolectric và Android Lint.
-2. **Build Debug (`build_debug`)**: Đóng gói và xác minh chữ ký/metadata `TMCalendar-debug.apk`.
+Phiên bản ứng dụng được quản lý tập trung tại tệp `version.properties` ở thư mục gốc:
+```properties
+VERSION_MAJOR=1
+VERSION_MINOR=0
+VERSION_PATCH=0
+VERSION_CODE=1
+```
+- **Build trên máy (local)**: Đọc trực tiếp `VERSION_MAJOR.VERSION_MINOR.VERSION_PATCH` (`VERSION_CODE`) và hiển thị trong màn hình **Giới thiệu** dưới dạng `Phiên bản <versionName> (<versionCode>) · Offline 100%`.
+- **Ghi đè nhanh bằng Gradle/env**: Có thể truyền `-PVERSION_NAME=1.2.3 -PVERSION_CODE=42` (hoặc biến môi trường `VERSION_NAME`, `VERSION_CODE`).
+- **Build trên GitHub Actions**:
+  - `versionName`: Tự động lấy từ Git tag `v*` (ví dụ `v1.2.0` → `1.2.0`) hoặc từ `release_tag` khi chạy tay; nếu không có tag sẽ đọc `version.properties`.
+  - `versionCode`: Tự động tăng theo công thức `VERSION_CODE (trong version.properties) + github.run_number` để luôn lớn hơn bản trước khi tải lên CH Play hoặc Firebase App Distribution (vẫn có thể ghi đè qua input `version_code`).
+
+## CI/CD GitHub Actions, Firebase App Distribution & Phát hành CH Play
+
+Workflow `.github/workflows/android-release.yml` gồm 5 job tách biệt theo nguyên tắc quyền tối thiểu (`contents: read` mặc định, chỉ `publish_release` có `contents: write`):
+1. **Validate (`validate`)**: Tự động tính toán & kiểm tra phiên bản, cài JDK 21, Android SDK 37.0 + Build Tools 37.0.0 (`android-actions/setup-android@v4`), Gradle `9.3.1` (đồng bộ với `gradle/wrapper/gradle-wrapper.properties` vì repository GitHub hiện không kèm `gradlew`/`gradle-wrapper.jar`), chạy unit test + Robolectric và Android Lint.
+2. **Build Debug (`build_debug`)**: Đóng gói và xác minh chữ ký/metadata động của `TMCalendar-debug.apk`.
 3. **Build Release (`build_release`)**: Xác minh keystore sản xuất (nếu không phải PR), đóng gói và kiểm tra `TMCalendar-release.apk` cùng `TMCalendar-release.aab`. Khi thiếu Secrets trên nhánh thường/PR, CI chỉ tạo artifact **test-only** ký bằng khoá tạm (`signed_mode=ephemeral`).
 4. **Publish Release (`publish_release`)**: Chỉ chạy khi đẩy tag `v*` hoặc chạy tay `workflow_dispatch` có bật `publish_release = true` + nhập `release_tag` dạng `v*`, và **bắt buộc** `signed_mode == production` (từ chối phát hành bằng khoá tạm).
+5. **Distribute to Firebase App Distribution (`distribute_firebase`)**: Đẩy APK bản test lên Firebase App Distribution **từ CI bằng Firebase CLI** mà **không cần thêm Firebase SDK hay quyền `INTERNET` vào ứng dụng** (app vẫn 100% offline). Chạy khi chạy tay bật `distribute_firebase = true` (hoặc tự chạy khi đẩy tag `v*` nếu đã cấu hình Secrets).
 
 ### Cấu hình khoá ký phát hành (Upload Key) trong GitHub Secrets
 Để phát hành `.aab` / `.apk` sản xuất và tạo GitHub Release, thêm 3 Secrets trong **Settings → Secrets and variables → Actions**:
@@ -53,7 +69,15 @@ Workflow `.github/workflows/android-release.yml` gồm 4 job tách biệt theo n
 2. `STORE_PASSWORD`: Mật khẩu keystore.
 3. `KEY_PASSWORD`: Mật khẩu alias `upload`.
 
+### Cấu hình Firebase App Distribution (tùy chọn, không ảnh hưởng app offline)
+Thêm các Secrets sau trong **Settings → Secrets and variables → Actions**:
+1. `FIREBASE_APP_ID` *(bắt buộc)*: Android App ID trên Firebase Console (dạng `1:1234567890:android:abcdef...`, ứng với package `com.aistudio.lichviet.vnhlqm`).
+2. `FIREBASE_SERVICE_CREDENTIALS` *(bắt buộc)*: Nội dung JSON của Google Cloud Service Account có quyền **Firebase App Distribution Admin**.
+3. `FIREBASE_TESTERS` *(tùy chọn)*: Danh sách email tester mặc định, phân cách bằng dấu phẩy (ví dụ: `tuanmjnhdeveloper@gmail.com`).
+4. `FIREBASE_GROUPS` *(tùy chọn)*: Tên tester group trên Firebase Console (ví dụ: `internal-testers`).
+
+> **Lưu ý khi dùng bản test Firebase:** Nếu chưa cấu hình Upload Key sản xuất, hãy chọn `firebase_artifact = debug` khi chạy tay `workflow_dispatch` để giữ chữ ký nhất quán khi cài đè các bản test.
+
 ### Tải lên Google Play Console (CH Play)
 - Google Play Console yêu cầu tệp **Android App Bundle (`.aab`)** thay cho `.apk` đối với ứng dụng mới.
 - Tải tệp `TMCalendar-release.aab` (từ bản phát hành sản xuất đã ký bằng Upload Key) tại mục **GitHub Releases** và upload ở **Google Play Console → Tạo bản phát hành → Tải gói ứng dụng (.aab)**.
-
