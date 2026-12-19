@@ -57,6 +57,7 @@ class SettingsDataStore @Inject constructor(
                 secondaryAccentHex = preset.secondaryAccentHex,
                 glassBlurPercent = preset.glassBlurPercent,
                 glassOpacityPercent = preset.glassOpacityPercent,
+                useSeasonalBackground = false,
                 useDynamicColor = false
             )
         }

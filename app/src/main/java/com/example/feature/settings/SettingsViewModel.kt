@@ -2,6 +2,9 @@ package com.example.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.prefs.AppUiStyle
+import com.example.data.local.prefs.CornerRadiusStyle
+import com.example.data.local.prefs.PageTransitionStyle
 import com.example.data.local.prefs.ScoringWeightsConfig
 import com.example.data.local.prefs.SettingsDataStore
 import com.example.data.local.prefs.ThemeAndAppSettings
@@ -38,6 +41,63 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.applyPreset(preset) }
     }
 
+    fun setUiStyle(style: AppUiStyle) {
+        viewModelScope.launch {
+            settingsDataStore.update {
+                it.copy(
+                    uiStyle = style,
+                    cornerRadiusStyle = style.defaultRadius,
+                    cardCornerRadiusDp = style.defaultCardRadiusDp,
+                    controlCornerRadiusDp = style.defaultControlRadiusDp,
+                    borderWidthDp = style.defaultBorderWidthDp,
+                    borderOpacityPercent = style.defaultBorderOpacityPercent,
+                    glassOpacityPercent = style.defaultGlassOpacityPercent,
+                    glassHighlightPercent = style.defaultHighlightPercent
+                )
+            }
+        }
+    }
+
+    fun setCornerRadiusStyle(radius: CornerRadiusStyle) {
+        viewModelScope.launch {
+            settingsDataStore.update {
+                it.copy(
+                    cornerRadiusStyle = radius,
+                    cardCornerRadiusDp = radius.cardRadiusDp,
+                    controlCornerRadiusDp = radius.controlRadiusDp
+                )
+            }
+        }
+    }
+
+    fun setCardCornerRadius(dp: Int) {
+        viewModelScope.launch { settingsDataStore.update { it.copy(cardCornerRadiusDp = dp.coerceIn(0, 28)) } }
+    }
+
+    fun setControlCornerRadius(dp: Int) {
+        viewModelScope.launch { settingsDataStore.update { it.copy(controlCornerRadiusDp = dp.coerceIn(0, 24)) } }
+    }
+
+    fun setBorderWidth(dp: Float) {
+        viewModelScope.launch { settingsDataStore.update { it.copy(borderWidthDp = dp.coerceIn(0f, 2.5f)) } }
+    }
+
+    fun setBorderOpacity(percent: Int) {
+        viewModelScope.launch { settingsDataStore.update { it.copy(borderOpacityPercent = percent.coerceIn(0, 70)) } }
+    }
+
+    fun setGlassHighlight(percent: Int) {
+        viewModelScope.launch { settingsDataStore.update { it.copy(glassHighlightPercent = percent.coerceIn(0, 100)) } }
+    }
+
+    fun setPageTransitionStyle(style: PageTransitionStyle) {
+        viewModelScope.launch { settingsDataStore.update { it.copy(pageTransitionStyle = style) } }
+    }
+
+    fun setTransitionDuration(ms: Int) {
+        viewModelScope.launch { settingsDataStore.update { it.copy(transitionDurationMs = ms.coerceIn(80, 360)) } }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsDataStore.update { it.copy(themeMode = mode) } }
     }
@@ -55,7 +115,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setGlassOpacity(percent: Int) {
-        viewModelScope.launch { settingsDataStore.update { it.copy(glassOpacityPercent = percent.coerceIn(5, 90)) } }
+        viewModelScope.launch { settingsDataStore.update { it.copy(glassOpacityPercent = percent.coerceIn(5, 95)) } }
     }
 
     fun setCustomBackgroundUri(uri: String?) {

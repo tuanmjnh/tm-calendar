@@ -8,6 +8,7 @@
     <string name="widget_day_desc">Displays today\'s solar date, lunar date, Can Chi, and overall day score.</string>
     <string name="widget_quote_desc">Displays today\'s lunar-solar date with a daily life quote.</string>
     <string name="widget_month_desc">Monthly lunar-solar calendar grid with day score colors and events.</string>
+    <string name="widget_month_compact_desc">Compact 4x2 monthly calendar with today summary and day score highlights.</string>
     <string name="widget_personal_desc">Personalized compatibility score, 3 auspicious hours, and brief advice.</string>
     <string name="widget_hours_desc">Bar of 12 auspicious and inauspicious zodiac hours of the day.</string>
     <string name="widget_events_desc">List of upcoming lunar and solar events and anniversaries.</string>

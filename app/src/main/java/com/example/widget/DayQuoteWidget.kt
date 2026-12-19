@@ -68,7 +68,7 @@ class DayQuoteWidget : GlanceAppWidget() {
                         )
                     }
                     Spacer(modifier = GlanceModifier.width(10.dp))
-                    Column(modifier = GlanceModifier.fillMaxWidth()) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
                             text = "“${quote.text}”",
                             style = TextStyle(color = ColorProvider(mainText), fontSize = (13 * scale).sp, fontWeight = FontWeight.Medium),

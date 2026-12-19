@@ -101,13 +101,13 @@ fun ScoreProgressBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), SquareShape)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f), config.pillShape)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth((score / 100f).coerceIn(0.04f, 1f))
                     .height(8.dp)
-                    .background(barColor, SquareShape)
+                    .background(barColor, config.pillShape)
             )
         }
     }
@@ -128,11 +128,13 @@ fun MetroActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val config = LocalAppThemeConfig.current
     val fg = accentColor.contrastTextColor()
+    val tileShape = config.cardShape
     Box(
         modifier = modifier
-            .background(accentColor, SquareShape)
-            .border(1.dp, Color.White.copy(alpha = 0.22f), SquareShape)
+            .background(accentColor, tileShape)
+            .border(1.dp, Color.White.copy(alpha = 0.28f), tileShape)
             .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
@@ -178,8 +180,8 @@ fun ZodiacHoursGrid(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .background(bg, SquareShape)
-                            .border(1.dp, border, SquareShape)
+                            .background(bg, config.controlShape)
+                            .border(1.dp, border, config.controlShape)
                             .padding(horizontal = 6.dp, vertical = 8.dp)
                             .semantics {
                                 contentDescription = "Giờ ${h.chi.vi} ${h.chi.timeRange}, ${if (h.isHoangDao) "Hoàng đạo" else "Hắc đạo"}"
@@ -227,11 +229,12 @@ fun SquarePillTag(
 ) {
     val config = LocalAppThemeConfig.current
     val readable = color.readableOnSurface(config.isDark)
+    val shape = config.pillShape
     Box(
         modifier = modifier
-            .background(color.copy(alpha = if (config.isDark) 0.18f else 0.14f), SquareShape)
-            .border(1.dp, readable, SquareShape)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .background(color.copy(alpha = if (config.isDark) 0.22f else 0.16f), shape)
+            .border(1.dp, readable, shape)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
             text = text,

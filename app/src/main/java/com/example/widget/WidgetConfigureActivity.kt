@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,14 +84,23 @@ class WidgetConfigureActivity : ComponentActivity() {
             return
         }
 
+        val providerClass = AppWidgetManager.getInstance(this)
+            .getAppWidgetInfo(appWidgetId)?.provider?.className
+        val previewKind = WidgetPreviewKind.fromProviderClass(providerClass)
+
         setContent {
             val scope = rememberCoroutineScope()
+            val isSysDark = isSystemInDarkTheme()
             var appSettings by remember { mutableStateOf(ThemeAndAppSettings()) }
             var profiles by remember { mutableStateOf<List<AgeProfileDomain>>(emptyList()) }
             var accentHex by remember { mutableLongStateOf(MetroPalette.Teal.toArgb().toLong() and 0xFFFFFFFFL) }
             var opacityPercent by remember { mutableIntStateOf(78) }
+            var cellOpacityPercent by remember { mutableIntStateOf(26) }
+            var borderOpacityPercent by remember { mutableIntStateOf(35) }
+            var showTableGrid by remember { mutableStateOf(true) }
             var fontScale by remember { mutableFloatStateOf(1.0f) }
             var themeChoice by remember { mutableStateOf(WidgetThemeChoice.DARK) }
+            var cornerStyle by remember { mutableStateOf(WidgetCornerStyle.SQUARE) }
             var selectedProfileId by remember { mutableStateOf<Long?>(null) }
             var selectedTopic by remember { mutableStateOf("") }
 
@@ -99,8 +110,12 @@ class WidgetConfigureActivity : ComponentActivity() {
                 val existing = WidgetPrefsRepo.getConfig(this@WidgetConfigureActivity, appWidgetId)
                 accentHex = existing.accentHex
                 opacityPercent = existing.bgOpacityPercent
+                cellOpacityPercent = existing.cellOpacityPercent
+                borderOpacityPercent = existing.borderOpacityPercent
+                showTableGrid = existing.showTableGrid
                 fontScale = existing.fontScale
                 themeChoice = existing.themeChoice
+                cornerStyle = existing.cornerStyle
                 selectedProfileId = existing.profileId ?: profiles.firstOrNull()?.id
                 selectedTopic = existing.quoteTopic
             }
@@ -120,6 +135,23 @@ class WidgetConfigureActivity : ComponentActivity() {
                                 text = "CẤU HÌNH WIDGET",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onBackground
+                            )
+
+                            val activeProfileLabel = profiles.firstOrNull { it.id == selectedProfileId }
+                                ?.let { "${it.name} (${it.yearCanChi.fullVi})" }
+                            WidgetLivePreviewCard(
+                                kind = previewKind,
+                                accentColor = Color(accentHex),
+                                opacityPercent = opacityPercent,
+                                cellOpacityPercent = cellOpacityPercent,
+                                borderOpacityPercent = borderOpacityPercent,
+                                showTableGrid = showTableGrid,
+                                fontScale = fontScale,
+                                themeChoice = themeChoice,
+                                cornerStyle = cornerStyle,
+                                isSystemDark = isSysDark,
+                                profileLabel = activeProfileLabel,
+                                quoteTopic = selectedTopic
                             )
 
                             GlassSurface(modifier = Modifier.fillMaxWidth()) {
@@ -150,33 +182,119 @@ class WidgetConfigureActivity : ComponentActivity() {
 
                             GlassSurface(modifier = Modifier.fillMaxWidth()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Giao diện sáng / tối", style = MaterialTheme.typography.titleMedium)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Chủ đề widget (${WidgetThemeChoice.entries.size} theme)", style = MaterialTheme.typography.titleMedium)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
                                         WidgetThemeChoice.entries.forEach { choice ->
                                             val selected = choice == themeChoice
+                                            val chipBg = if (selected) Color(accentHex) else MaterialTheme.colorScheme.surfaceVariant
+                                            val chipFg = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                            Row(
+                                                modifier = Modifier
+                                                    .height(48.dp)
+                                                    .background(chipBg, SquareShape)
+                                                    .border(
+                                                        width = if (selected) 2.dp else 1.dp,
+                                                        color = if (selected) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f),
+                                                        shape = SquareShape
+                                                    )
+                                                    .clickable {
+                                                        themeChoice = choice
+                                                        choice.suggestedAccentHex?.let { accentHex = it }
+                                                    }
+                                                    .padding(horizontal = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .background(Color(choice.previewSwatchHex), SquareShape)
+                                                        .border(1.dp, Color.White.copy(alpha = 0.45f), SquareShape)
+                                                )
+                                                Text(choice.labelVi, color = chipFg, maxLines = 1)
+                                            }
+                                        }
+                                    }
+
+                                    Text("Kiểu bo góc widget", style = MaterialTheme.typography.titleMedium)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        WidgetCornerStyle.entries.forEach { cs ->
+                                            val selected = cs == cornerStyle
+                                            val cShape = androidx.compose.foundation.shape.RoundedCornerShape(cs.radiusDp.dp)
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(48.dp)
                                                     .background(
-                                                        if (selected) Color(accentHex) else MaterialTheme.colorScheme.surfaceVariant
+                                                        if (selected) Color(accentHex) else MaterialTheme.colorScheme.surfaceVariant,
+                                                        cShape
                                                     )
-                                                    .clickable { themeChoice = choice },
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f),
+                                                        cShape
+                                                    )
+                                                    .clickable { cornerStyle = cs },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    choice.labelVi,
-                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                                    cs.labelVi,
+                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
                                                 )
                                             }
                                         }
                                     }
 
-                                    Text("Độ đậm nền kính: $opacityPercent%", style = MaterialTheme.typography.bodyMedium)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "Hiển thị ô bảng mờ (Table cell)",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Switch(
+                                            checked = showTableGrid,
+                                            onCheckedChange = { showTableGrid = it }
+                                        )
+                                    }
+
+                                    Text(
+                                        "Độ đục nền widget: $opacityPercent% (Trong suốt ${100 - opacityPercent}%)",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
                                     Slider(
                                         value = opacityPercent.toFloat(),
                                         onValueChange = { opacityPercent = it.toInt() },
-                                        valueRange = 20f..95f
+                                        valueRange = 5f..100f
+                                    )
+
+                                    Text(
+                                        "Độ rõ ô bảng mờ (Table cell): $cellOpacityPercent%",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Slider(
+                                        value = cellOpacityPercent.toFloat(),
+                                        onValueChange = { cellOpacityPercent = it.toInt() },
+                                        valueRange = 0f..100f
+                                    )
+
+                                    Text(
+                                        "Độ đậm viền ngoài widget: $borderOpacityPercent%",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Slider(
+                                        value = borderOpacityPercent.toFloat(),
+                                        onValueChange = { borderOpacityPercent = it.toInt() },
+                                        valueRange = 0f..100f
                                     )
 
                                     Text("Cỡ chữ: ${"%.0f".format(fontScale * 100)}%", style = MaterialTheme.typography.bodyMedium)
@@ -258,8 +376,12 @@ class WidgetConfigureActivity : ComponentActivity() {
                                             PerWidgetConfig(
                                                 accentHex = accentHex,
                                                 bgOpacityPercent = opacityPercent,
+                                                cellOpacityPercent = cellOpacityPercent,
+                                                borderOpacityPercent = borderOpacityPercent,
+                                                showTableGrid = showTableGrid,
                                                 fontScale = fontScale,
                                                 themeChoice = themeChoice,
+                                                cornerStyle = cornerStyle,
                                                 profileId = selectedProfileId,
                                                 quoteTopic = selectedTopic
                                             )

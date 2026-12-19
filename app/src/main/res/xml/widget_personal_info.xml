@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="com.example.widget.WidgetConfigureActivity"
     android:description="@string/widget_personal_desc"
+    android:previewImage="@drawable/widget_preview_personal"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:targetCellWidth="4"

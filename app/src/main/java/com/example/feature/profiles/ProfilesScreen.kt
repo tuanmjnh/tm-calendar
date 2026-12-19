@@ -23,14 +23,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,6 +119,7 @@ fun ProfilesScreen(
         } else {
             state.profiles.forEach { profile ->
                 val isActive = profile.id == state.activeProfile?.id
+                var menuExpanded by remember(profile.id) { mutableStateOf(false) }
                 GlassSurface(
                     modifier = Modifier.fillMaxWidth(),
                     borderColor = if (isActive) config.accent else null,
@@ -123,26 +128,63 @@ fun ProfilesScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(profile.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                    if (isActive) SquarePillTag("Đang dùng", config.accent)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (isActive) {
+                                    SquarePillTag("Đang dùng", config.accent)
                                 }
+                                Text(
+                                    text = profile.name,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     text = "${profile.yearCanChi.fullVi} (${profile.birthLunarYear}) · ${profile.gender.labelVi}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = config.accent
                                 )
                             }
-                            IconButton(onClick = {
-                                editingProfile = profile
-                                viewModel.clearError()
-                                showForm = true
-                            }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Sửa hồ sơ")
-                            }
-                            IconButton(onClick = { viewModel.deleteProfile(profile.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Xoá hồ sơ")
+                            Box {
+                                IconButton(
+                                    onClick = { menuExpanded = true },
+                                    modifier = Modifier.testTag("profile_actions_${profile.id}")
+                                ) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "Tuỳ chọn hồ sơ")
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false }
+                                ) {
+                                    if (!isActive) {
+                                        DropdownMenuItem(
+                                            text = { Text("Chọn sử dụng") },
+                                            leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, tint = config.accent) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                viewModel.selectActive(profile.id)
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Sửa hồ sơ") },
+                                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            editingProfile = profile
+                                            viewModel.clearError()
+                                            showForm = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Xoá hồ sơ", color = config.badDayColor) },
+                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = config.badDayColor) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            viewModel.deleteProfile(profile.id)
+                                        }
+                                    )
+                                }
                             }
                         }
                         Text(

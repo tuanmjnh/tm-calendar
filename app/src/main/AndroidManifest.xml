@@ -113,6 +113,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.MonthCompactWidgetReceiver"
+            android:exported="true"
+            android:label="TM Lịch Việt · Lịch tháng 4x2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_month_compact_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.PersonalScoreWidgetReceiver"
             android:exported="true"
             android:label="TM Lịch Việt · Điểm theo tuổi 4x2">

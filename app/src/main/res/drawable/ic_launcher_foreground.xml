@@ -1,8 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/lich_viet_icon_fg_1797585875407"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Golden crescent moon (no outer border) -->
+    <path
+        android:fillColor="#FFF4AF04"
+        android:pathData="M 74.05,60.73 A 24.00,24.00 0 1,1 51.89,28.50 A 20.00,20.00 0 1,0 74.05,60.73 Z" />
+
+    <!-- Golden 8-ray sun nestled inside crescent -->
+    <path
+        android:fillColor="#FFF4AF04"
+        android:pathData="M 53.30,47.00 a 6.20,6.20 0 1,0 12.40,0 a 6.20,6.20 0 1,0 -12.40,0 Z" />
+    <path
+        android:fillColor="#FFF4AF04"
+        android:pathData="M 57.84,39.17 L 59.50,32.80 L 61.16,39.17 Z M 63.86,40.29 L 69.54,36.96 L 66.21,42.64 Z M 67.33,45.34 L 73.70,47.00 L 67.33,48.66 Z M 66.21,51.36 L 69.54,57.04 L 63.86,53.71 Z M 61.16,54.83 L 59.50,61.20 L 57.84,54.83 Z M 55.14,53.71 L 49.46,57.04 L 52.79,51.36 Z M 51.67,48.66 L 45.30,47.00 L 51.67,45.34 Z M 52.79,42.64 L 49.46,36.96 L 55.14,40.29 Z" />
+
+    <!-- Accent dot & dash below the crescent -->
+    <path
+        android:fillColor="#FFF4AF04"
+        android:pathData="M 46.50,80.00 a 1.60,1.60 0 1,0 3.20,0 a 1.60,1.60 0 1,0 -3.20,0 Z" />
+    <path
+        android:fillColor="#FFF4AF04"
+        android:pathData="M 51.80,78.80 L 60.50,78.80 L 60.50,81.20 L 51.80,81.20 Z" />
+</vector>

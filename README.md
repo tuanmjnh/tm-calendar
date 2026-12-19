@@ -1,17 +1,27 @@
-# TM Calendar (TM Lịch Việt) — Metro & Glass Night (Offline 100%)
+# TM Calendar (TM Lịch Việt) — Bento UI & Linear Glass (Offline 100%)
 
-Ứng dụng **TM Calendar** (tên hiển thị tiếng Việt: **TM Lịch Việt** — Âm – Dương Lịch Vạn Niên) viết bằng **Kotlin + Jetpack Compose + Material 3**, thiết kế theo ngôn ngữ **Metro phẳng góc vuông (`0.dp`) kết hợp Kính mờ (Glassmorphism)** và hoạt động hoàn toàn ngoại tuyến.
+Ứng dụng **TM Calendar** (tên hiển thị tiếng Việt: **TM Lịch Việt** — Âm – Dương Lịch Vạn Niên) viết bằng **Kotlin + Jetpack Compose + Material 3**, thiết kế mặc định theo ngôn ngữ **Bento UI bo góc vuông (`0.dp`)** hỗ trợ cả chế độ Sáng/Tối, tuỳ biến sâu phong cách **Linear Flat Glassmorphism** và hoạt động hoàn toàn ngoại tuyến.
 
 ## Tính năng nổi bật
 
 - **Trang Hôm nay**: Hiển thị ngày Dương – Âm, Can Chi ngày/tháng/năm, Ngũ hành Nạp Âm, Tiết khí, đếm ngược Tết Nguyên Đán / Rằm / Mùng 1 / ngày lễ lớn, 12 Giờ Hoàng Đạo – Hắc Đạo, điểm ngày tốt – xấu và câu Trâm ngôn mỗi ngày.
 - **Lịch tháng & Đổi ngày Âm ⇄ Dương**: Lướt tháng 1900–2100 mượt mà (`HorizontalPager`), tô màu riêng từng loại ngày, danh sách ngày lễ Việt Nam (`holidays_vn.json`) và công cụ đổi ngày hai chiều chuẩn UTC+7.
 - **Chấm điểm ngày minh bạch & Tìm ngày tốt**: Bảng điểm theo 12 Trực, Nhị thập bát tú (28 sao), Ngọc Hạp Thông Thư và trọng số tuỳ chỉnh; giải thích chi tiết *"Vì sao được X điểm?"* theo 10 mục đích.
-- **Hồ sơ tuổi gia đình & Xem hợp tuổi**: Lưu nhiều hồ sơ (bản thân, vợ/chồng, con cái, cha mẹ) để đối chiếu Tam Hợp, Lục Hợp, Tứ Hành Xung, Ngũ Hành Nạp Âm và tìm ngày tốt riêng cho từng người.
+- **Hồ sơ tuổi gia đình & Xem hợp tuổi**: Lưu nhiều hồ sơ (bản thân, vợ/chồng, con cái, cha mẹ) để đối chiếu Tam Hợp, Lục Hợp, Tứ Hành Xung, Ngũ Hành Nạp Âm và tìm ngày tốt riêng cho từng người. Thao tác sửa/xoá gọn gàng bằng menu dropdown actions.
 - **Kho 369+ câu Trâm ngôn & Ca dao Việt Nam**: Lọc theo 9 chủ đề, yêu thích, tự thêm câu riêng và chia sẻ thẻ vuông `0.dp` dạng ảnh PNG hoặc chữ.
 - **Quản lý sự kiện Âm – Dương & Nhắc nhở**: Hỗ trợ ngày giỗ/sinh nhật lặp lại hàng năm theo Âm lịch (tự xử lý tháng thiếu 29 ngày), nhắc trước giờ/ngày/tuần bằng `AlarmManager` và `WorkManager`.
-- **6 Home Screen Widgets (Jetpack Glance)**: Ngày 2x2, Ngày + Trâm ngôn 4x2, Lịch tháng 4x4, Điểm hợp tuổi 4x2, Giờ Hoàng đạo 4x1, Sự kiện sắp tới 4x2 — cấu hình đồng bộ giao diện kính mờ góc vuông.
-- **Giao diện & Sao lưu JSON 100% Offline**: 6 preset (mặc định **Glass Night**), bảng 20 màu Metro, chọn màu HEX/HSV, chỉnh độ mờ kính, chọn ảnh nền bằng Android Photo Picker, chế độ Đơn giản cho người lớn tuổi, xuất/nhập toàn bộ dữ liệu và preset qua JSON.
+- **7 Home Screen Widgets (Jetpack Glance)**: Ngày 2x2, Ngày + Trâm ngôn 4x2, Lịch tháng 4x4, **Lịch tháng nhỏ gọn 4x2**, Điểm hợp tuổi 4x2, Giờ Hoàng đạo 4x1, Sự kiện sắp tới 4x2.
+  - Có ảnh **demo preview** ngay trong bộ chọn widget và thẻ **xem trước trực tiếp** khi cấu hình.
+  - **8 chủ đề widget** (`Tự động`, `Kính đêm`, `Kính sáng`, `AMOLED`, `Giấy dó`, `Tết đỏ`, `Ngọc bích`, `Biển đêm`) và **3 kiểu bo góc** (`Vuông`, `Bo nhẹ`, `Bo tròn`).
+  - Hỗ trợ **ô bảng mờ (Table cell)** có thể bật/tắt cùng 3 thanh trượt tuỳ biến trực tiếp: **Độ đục / Trong suốt nền widget (5–100%)**, **Độ rõ ô bảng mờ (0–100%)** và **Độ đậm viền ngoài (0–100%)**.
+- **Giao diện, Hiệu ứng & Sao lưu JSON 100% Offline**:
+  - **5 phong cách giao diện** (mặc định **Bento UI** bo góc vuông `0.dp`): `Bento UI`, `Linear Glass` (Linear Flat Glassmorphism tương phản cao Dark & Light Mode), `Metro Phẳng`, `Material Dịu`, `Tạp Chí`.
+  - **Tuỳ chỉnh trực tiếp bằng thanh trượt số**: Bo góc thẻ (`0–28 dp`), bo góc nút/ô (`0–24 dp`), độ dày viền (`0–2.5 dp`), độ đậm viền (`0–70%`), độ sáng viền kính Highlight (`0–100%`), và độ đục / trong suốt nền thẻ (`5–95%`).
+  - **12 Theme Preset**, bảng 20 màu Metro, bộ chọn màu HEX/HSV tự do và màu riêng theo từng loại ngày.
+  - **Thư viện 7 mẫu nền dựng sẵn** (`Theo Theme`, `Obsidian Linear`, `Cực quang ngọc`, `Ánh sáng sớm`, `Lụa đỏ tết`, `Đêm chàm`, `Sương ngọc trai`) kết hợp **tự tải ảnh nền từ máy** bằng Android Photo Picker.
+  - **Cấu hình hiệu ứng chuyển trang** mượt mà (`Không`, `Mờ dần`, `Trượt nhẹ`, `Mờ & Phóng`) kèm thanh chỉnh thời lượng (`80–360 ms`), tối ưu loại bỏ bóng đổ nặng trong danh sách cuộn.
+  - **Màn hình khởi động có animation** (khung Metro vẽ vòng, trăng lưỡi liềm và mặt trời quay).
+  - Chế độ Đơn giản cho người lớn tuổi, xuất/nhập toàn bộ dữ liệu và preset qua JSON.
 
 ## Kiến trúc & Công nghệ
 
@@ -20,7 +30,7 @@
   - `core.scoring`: Kho tri thức `almanac_rules.json`, `DayScoringEngine`, `CompatibilityEngine`.
   - `data`: Room (`AgeProfileEntity`, `CalendarEventEntity`, `QuoteRecordEntity`), DataStore (`ThemeAndAppSettings`), `BackupRepository`.
   - `feature.*`: `onboarding`, `today`, `calendar`, `daydetail`, `profiles`, `finder`, `quotes`, `events`, `settings`.
-  - `widget` & `worker`: 6 Widget Jetpack Glance, `MorningBriefWorker`, `MidnightRefreshWorker`, `AlarmScheduler`.
+  - `widget` & `worker`: 7 Widget Jetpack Glance kèm `WidgetPreviewCard` và `WidgetConfigureActivity`, `MorningBriefWorker`, `MidnightRefreshWorker`, `AlarmScheduler`.
 
 ## Quyền riêng tư & Lưu ý văn hoá
 

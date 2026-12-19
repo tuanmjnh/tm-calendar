@@ -15,9 +15,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.example.data.local.prefs.AppUiStyle
+import com.example.data.local.prefs.CornerRadiusStyle
+import com.example.data.local.prefs.PageTransitionStyle
 import com.example.data.local.prefs.ThemeAndAppSettings
 import com.example.data.local.prefs.ThemeMode
 
@@ -26,10 +30,22 @@ data class AppThemeConfig(
     val settings: ThemeAndAppSettings = ThemeAndAppSettings(),
     val isDark: Boolean = true,
     val isAmoled: Boolean = false,
+    val uiStyle: AppUiStyle = AppUiStyle.BENTO_UI,
+    val cornerRadiusStyle: CornerRadiusStyle = CornerRadiusStyle.SQUARE,
+    val cardCornerRadiusDp: Int = 0,
+    val controlCornerRadiusDp: Int = 0,
+    val borderWidthDp: Float = 1.0f,
+    val borderOpacityFraction: Float = 0.18f,
+    val glassHighlightFraction: Float = 0.30f,
+    val pageTransitionStyle: PageTransitionStyle = PageTransitionStyle.FADE,
+    val transitionDurationMs: Int = 190,
+    val cardShape: Shape = buildCardShape(0),
+    val controlShape: Shape = buildControlShape(0),
+    val pillShape: Shape = buildPillShape(0),
     val accent: Color = MetroPalette.Teal,
     val secondaryAccent: Color = MetroPalette.Cobalt,
     val glassBlurFraction: Float = 0.65f,
-    val glassOpacityFraction: Float = 0.22f,
+    val glassOpacityFraction: Float = 0.78f,
     val bgTop: Color = Color(0xFF060B16),
     val bgBottom: Color = Color(0xFF0D1E38),
     val goodDayColor: Color = MetroPalette.DefaultGoodDay,
@@ -138,10 +154,28 @@ fun LichVietTheme(
         }
     }
 
+    val safeCardRadius = settings.cardCornerRadiusDp.coerceIn(0, 28)
+    val safeControlRadius = settings.controlCornerRadiusDp.coerceIn(0, 24)
+    val safeBorderWidth = settings.borderWidthDp.coerceIn(0f, 2.5f)
+    val safeBorderOpacity = (settings.borderOpacityPercent / 100f).coerceIn(0f, 0.70f)
+    val safeHighlight = (settings.glassHighlightPercent / 100f).coerceIn(0f, 1f)
+
     val config = AppThemeConfig(
         settings = settings,
         isDark = isDark,
         isAmoled = isAmoled,
+        uiStyle = settings.uiStyle,
+        cornerRadiusStyle = settings.cornerRadiusStyle,
+        cardCornerRadiusDp = safeCardRadius,
+        controlCornerRadiusDp = safeControlRadius,
+        borderWidthDp = safeBorderWidth,
+        borderOpacityFraction = safeBorderOpacity,
+        glassHighlightFraction = safeHighlight,
+        pageTransitionStyle = settings.pageTransitionStyle,
+        transitionDurationMs = settings.transitionDurationMs.coerceIn(80, 360),
+        cardShape = buildCardShape(safeCardRadius),
+        controlShape = buildControlShape(safeControlRadius),
+        pillShape = buildPillShape(safeControlRadius),
         accent = effectiveAccent,
         secondaryAccent = effectiveSecondary,
         glassBlurFraction = (settings.glassBlurPercent / 100f).coerceIn(0f, 1f),
@@ -163,7 +197,7 @@ fun LichVietTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
-            shapes = AppShapes,
+            shapes = buildAppShapes(safeCardRadius, safeControlRadius),
             content = content
         )
     }

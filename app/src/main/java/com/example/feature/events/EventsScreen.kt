@@ -27,9 +27,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -199,6 +203,7 @@ fun EventsScreen(
         } else {
             state.upcomingEvents.forEach { item ->
                 val e = item.event
+                var menuExpanded by remember(e.id) { mutableStateOf(false) }
                 val lunar = HoNgocDucCalendar.convertSolar2Lunar(
                     item.nextSolarDate.dayOfMonth,
                     item.nextSolarDate.monthValue,
@@ -225,8 +230,34 @@ fun EventsScreen(
                                 color = if (item.daysRemaining <= 3) config.holidayColor else config.accent
                             )
                         }
-                        IconButton(onClick = { viewModel.deleteEvent(e.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Xoá sự kiện")
+                        Box {
+                            IconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier.testTag("event_actions_${e.id}")
+                            ) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Tuỳ chọn sự kiện")
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Xem chi tiết ngày") },
+                                    leadingIcon = { Icon(Icons.Default.Visibility, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenDayDetail(item.nextSolarDate.toEpochDay())
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Xoá sự kiện", color = config.badDayColor) },
+                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = config.badDayColor) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        viewModel.deleteEvent(e.id)
+                                    }
+                                )
+                            }
                         }
                     }
                 }

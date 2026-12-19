@@ -81,7 +81,7 @@ class PersonalScoreWidget : GlanceAppWidget() {
                         )
                     }
                     Spacer(modifier = GlanceModifier.width(10.dp))
-                    Column(modifier = GlanceModifier.fillMaxWidth()) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
                             text = chosenProfile?.let { "${it.name} (${it.yearCanChi.fullVi})" } ?: "Điểm chung hôm nay",
                             style = TextStyle(color = ColorProvider(accent), fontSize = (12 * scale).sp, fontWeight = FontWeight.Bold),

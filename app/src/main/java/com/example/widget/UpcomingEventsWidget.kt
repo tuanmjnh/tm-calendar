@@ -12,6 +12,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.provideContent
+import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
@@ -19,6 +20,7 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -58,10 +60,14 @@ class UpcomingEventsWidget : GlanceAppWidget() {
                             style = TextStyle(color = ColorProvider(subText), fontSize = 12.sp)
                         )
                     } else {
+                        val rowBg = widgetCellFillColor(config, isSysDark)
                         upcoming.forEach { item ->
                             val remainLabel = if (item.daysRemaining == 0L) "Hôm nay" else "Còn ${item.daysRemaining} ngày"
                             Row(
-                                modifier = GlanceModifier.fillMaxWidth(),
+                                modifier = GlanceModifier
+                                    .fillMaxWidth()
+                                    .background(ColorProvider(rowBg))
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.Vertical.CenterVertically
                             ) {
                                 Text(
@@ -75,7 +81,7 @@ class UpcomingEventsWidget : GlanceAppWidget() {
                                     style = TextStyle(color = ColorProvider(accent), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 )
                             }
-                            Spacer(modifier = GlanceModifier.height(2.dp))
+                            Spacer(modifier = GlanceModifier.height(3.dp))
                         }
                     }
                 }

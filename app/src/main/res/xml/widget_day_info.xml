@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="com.example.widget.WidgetConfigureActivity"
     android:description="@string/widget_day_desc"
+    android:previewImage="@drawable/widget_preview_day"
     android:minWidth="120dp"
     android:minHeight="120dp"
     android:targetCellWidth="2"

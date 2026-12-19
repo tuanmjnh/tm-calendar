@@ -43,6 +43,8 @@ class ZodiacHoursWidget : GlanceAppWidget() {
             val mainText = widgetTextColor(config, isSysDark)
             val subText = widgetSubTextColor(config, isSysDark)
 
+            val cellBg = widgetCellFillColor(config, isSysDark)
+
             GlanceGlassFrame(config = config, isSystemDark = isSysDark, onClick = openDateAction(context, today)) {
                 Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Vertical.CenterVertically) {
                     Text(
@@ -52,16 +54,20 @@ class ZodiacHoursWidget : GlanceAppWidget() {
                     Spacer(modifier = GlanceModifier.height(4.dp))
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
                         dayInfo.zodiacHours.forEach { h ->
-                            val bg = if (h.isHoangDao) accent else Color(0xFF334155).copy(alpha = 0.45f)
+                            val bg = if (h.isHoangDao) accent else cellBg
                             val fg = if (h.isHoangDao) Color.White else subText
                             Column(
-                                modifier = GlanceModifier.defaultWeight().background(ColorProvider(bg)).padding(vertical = 4.dp),
-                                horizontalAlignment = Alignment.Horizontal.CenterHorizontally
+                                modifier = GlanceModifier.defaultWeight().padding(1.dp)
                             ) {
-                                Text(
-                                    text = h.chi.vi.take(2),
-                                    style = TextStyle(color = ColorProvider(fg), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                )
+                                Column(
+                                    modifier = GlanceModifier.fillMaxWidth().background(ColorProvider(bg)).padding(vertical = 4.dp),
+                                    horizontalAlignment = Alignment.Horizontal.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = h.chi.vi.take(2),
+                                        style = TextStyle(color = ColorProvider(fg), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    )
+                                }
                             }
                         }
                     }

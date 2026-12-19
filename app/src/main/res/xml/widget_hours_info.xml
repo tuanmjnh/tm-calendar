@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="com.example.widget.WidgetConfigureActivity"
     android:description="@string/widget_hours_desc"
+    android:previewImage="@drawable/widget_preview_hours"
     android:minWidth="250dp"
     android:minHeight="56dp"
     android:targetCellWidth="4"

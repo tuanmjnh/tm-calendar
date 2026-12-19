@@ -2,6 +2,7 @@ package com.example.widget
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -14,6 +15,7 @@ import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
@@ -42,18 +44,121 @@ private val Context.widgetPrefsStore: DataStore<Preferences> by preferencesDataS
 )
 
 @Serializable
-enum class WidgetThemeChoice(val labelVi: String) {
-    AUTO("Tự động"),
-    DARK("Tối"),
-    LIGHT("Sáng")
+enum class WidgetThemeChoice(
+    val labelVi: String,
+    val previewSwatchHex: Long,
+    val suggestedAccentHex: Long? = null
+) {
+    AUTO("Tự động", 0xFF334155),
+    DARK("Kính đêm", 0xFF0A1424),
+    LIGHT("Kính sáng", 0xFFF8FAFC),
+    AMOLED("AMOLED", 0xFF000000),
+    PAPER("Giấy dó", 0xFFFBF5E6, 0xFFB45309),
+    TET_RED("Tết đỏ", 0xFF2B0710, 0xFFA20025),
+    JADE_DARK("Ngọc bích", 0xFF06211A, 0xFF10B981),
+    OCEAN_NIGHT("Biển đêm", 0xFF061A30, 0xFF38BDF8)
+}
+
+data class ResolvedWidgetThemeColors(
+    val bgBase: Color,
+    val borderColor: Color,
+    val mainText: Color,
+    val subText: Color,
+    val isDark: Boolean
+)
+
+fun resolveWidgetThemeColors(
+    choice: WidgetThemeChoice,
+    isSystemDark: Boolean
+): ResolvedWidgetThemeColors = when (choice) {
+    WidgetThemeChoice.AUTO -> if (isSystemDark) {
+        ResolvedWidgetThemeColors(
+            bgBase = Color(0xFF0A1424),
+            borderColor = Color.White.copy(alpha = 0.38f),
+            mainText = Color(0xFFF8FAFC),
+            subText = Color(0xFFCBD5E1),
+            isDark = true
+        )
+    } else {
+        ResolvedWidgetThemeColors(
+            bgBase = Color(0xFFF8FAFC),
+            borderColor = Color(0xFF0F172A).copy(alpha = 0.28f),
+            mainText = Color(0xFF0F172A),
+            subText = Color(0xFF334155),
+            isDark = false
+        )
+    }
+    WidgetThemeChoice.DARK -> ResolvedWidgetThemeColors(
+        bgBase = Color(0xFF0A1424),
+        borderColor = Color.White.copy(alpha = 0.38f),
+        mainText = Color(0xFFF8FAFC),
+        subText = Color(0xFFCBD5E1),
+        isDark = true
+    )
+    WidgetThemeChoice.LIGHT -> ResolvedWidgetThemeColors(
+        bgBase = Color(0xFFF8FAFC),
+        borderColor = Color(0xFF0F172A).copy(alpha = 0.28f),
+        mainText = Color(0xFF0F172A),
+        subText = Color(0xFF334155),
+        isDark = false
+    )
+    WidgetThemeChoice.AMOLED -> ResolvedWidgetThemeColors(
+        bgBase = Color(0xFF000000),
+        borderColor = Color.White.copy(alpha = 0.42f),
+        mainText = Color(0xFFF8FAFC),
+        subText = Color(0xFFCBD5E1),
+        isDark = true
+    )
+    WidgetThemeChoice.PAPER -> ResolvedWidgetThemeColors(
+        bgBase = Color(0xFFFBF5E6),
+        borderColor = Color(0xFF78350F).copy(alpha = 0.28f),
+        mainText = Color(0xFF292524),
+        subText = Color(0xFF57534E),
+        isDark = false
+    )
+    WidgetThemeChoice.TET_RED -> ResolvedWidgetThemeColors(
+        bgBase = Color(0xFF2B0710),
+        borderColor = Color(0xFFF5B301).copy(alpha = 0.42f),
+        mainText = Color(0xFFFFFBEB),
+        subText = Color(0xFFFDE68A).copy(alpha = 0.80f),
+        isDark = true
+    )
+    WidgetThemeChoice.JADE_DARK -> ResolvedWidgetThemeColors(
+        bgBase = Color(0xFF06211A),
+        borderColor = Color(0xFF34D399).copy(alpha = 0.36f),
+        mainText = Color(0xFFECFDF5),
+        subText = Color(0xFFA7F3D0).copy(alpha = 0.80f),
+        isDark = true
+    )
+    WidgetThemeChoice.OCEAN_NIGHT -> ResolvedWidgetThemeColors(
+        bgBase = Color(0xFF061A30),
+        borderColor = Color(0xFF38BDF8).copy(alpha = 0.36f),
+        mainText = Color(0xFFF0F9FF),
+        subText = Color(0xFFBAE6FD).copy(alpha = 0.80f),
+        isDark = true
+    )
+}
+
+@Serializable
+enum class WidgetCornerStyle(
+    val labelVi: String,
+    val radiusDp: Int
+) {
+    SQUARE("Vuông", 0),
+    SUBTLE("Bo nhẹ", 8),
+    ROUNDED("Bo tròn", 20)
 }
 
 @Serializable
 data class PerWidgetConfig(
     val accentHex: Long = 0xFF00ABA9,
     val bgOpacityPercent: Int = 78,
+    val cellOpacityPercent: Int = 26,
+    val borderOpacityPercent: Int = 35,
+    val showTableGrid: Boolean = true,
     val fontScale: Float = 1.0f,
     val themeChoice: WidgetThemeChoice = WidgetThemeChoice.DARK,
+    val cornerStyle: WidgetCornerStyle = WidgetCornerStyle.SQUARE,
     val profileId: Long? = null,
     val quoteTopic: String = ""
 )
@@ -95,6 +200,7 @@ object LichVietWidgetUpdater {
             DayWidget(),
             DayQuoteWidget(),
             MonthGridWidget(),
+            MonthCompactWidget(),
             PersonalScoreWidget(),
             ZodiacHoursWidget(),
             UpcomingEventsWidget()
@@ -126,26 +232,35 @@ fun GlanceGlassFrame(
     onClick: Action? = null,
     content: @androidx.compose.runtime.Composable () -> Unit
 ) {
-    val useDark = when (config.themeChoice) {
-        WidgetThemeChoice.DARK -> true
-        WidgetThemeChoice.LIGHT -> false
-        WidgetThemeChoice.AUTO -> isSystemDark
-    }
-    val alpha = (config.bgOpacityPercent / 100f).coerceIn(0.15f, 0.96f)
-    val bgColor = if (useDark) Color(0xFF0A1424).copy(alpha = alpha) else Color(0xFFF8FAFC).copy(alpha = alpha)
-    val borderColor = if (useDark) Color.White.copy(alpha = 0.24f) else Color(0xFF0F172A).copy(alpha = 0.20f)
+    val colors = resolveWidgetThemeColors(config.themeChoice, isSystemDark)
+    val alpha = (config.bgOpacityPercent / 100f).coerceIn(0.05f, 1.0f)
+    val bgColor = colors.bgBase.copy(alpha = alpha)
+    val borderFactor = (config.borderOpacityPercent / 100f).coerceIn(0f, 1f)
+    val effectiveBorder = colors.borderColor.copy(alpha = (colors.borderColor.alpha * borderFactor * 1.6f).coerceIn(0f, 0.9f))
+    val hasBorder = config.borderOpacityPercent > 0
+    val radius = config.cornerStyle.radiusDp.dp
 
-    // Viền mảnh 1.dp giả lập khung kính góc vuông tuyệt đối 0dp, không phụ thuộc blur launcher
     val baseModifier = modifier
         .fillMaxSize()
-        .background(ColorProvider(borderColor))
-        .padding(1.dp)
+        .let { m ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.cornerStyle.radiusDp > 0) {
+                m.cornerRadius(radius)
+            } else m
+        }
+        .let { m ->
+            if (hasBorder) m.background(ColorProvider(effectiveBorder)).padding(1.dp) else m
+        }
         .let { if (onClick != null) it.clickable(onClick) else it }
 
     Box(modifier = baseModifier) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
+                .let { m ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.cornerStyle.radiusDp > 0) {
+                        m.cornerRadius((config.cornerStyle.radiusDp - 1).coerceAtLeast(0).dp)
+                    } else m
+                }
                 .background(ColorProvider(bgColor))
                 .padding(10.dp),
             content = content
@@ -153,20 +268,55 @@ fun GlanceGlassFrame(
     }
 }
 
-fun widgetTextColor(config: PerWidgetConfig, isSystemDark: Boolean): Color {
-    val useDark = when (config.themeChoice) {
-        WidgetThemeChoice.DARK -> true
-        WidgetThemeChoice.LIGHT -> false
-        WidgetThemeChoice.AUTO -> isSystemDark
-    }
-    return if (useDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+fun widgetTextColor(config: PerWidgetConfig, isSystemDark: Boolean): Color =
+    resolveWidgetThemeColors(config.themeChoice, isSystemDark).mainText
+
+fun widgetSubTextColor(config: PerWidgetConfig, isSystemDark: Boolean): Color =
+    resolveWidgetThemeColors(config.themeChoice, isSystemDark).subText
+
+fun widgetCellFillColor(config: PerWidgetConfig, isSystemDark: Boolean): Color {
+    if (!config.showTableGrid) return Color.Transparent
+    val isDark = resolveWidgetThemeColors(config.themeChoice, isSystemDark).isDark
+    val factor = (config.cellOpacityPercent / 100f).coerceIn(0f, 1f)
+    val maxAlpha = if (isDark) 0.34f else 0.22f
+    val tint = if (isDark) Color.White else Color(0xFF0F172A)
+    return tint.copy(alpha = (factor * maxAlpha).coerceIn(0f, 0.40f))
 }
 
-fun widgetSubTextColor(config: PerWidgetConfig, isSystemDark: Boolean): Color {
-    val useDark = when (config.themeChoice) {
-        WidgetThemeChoice.DARK -> true
-        WidgetThemeChoice.LIGHT -> false
-        WidgetThemeChoice.AUTO -> isSystemDark
-    }
-    return if (useDark) Color(0xFF94A3B8) else Color(0xFF475569)
+fun widgetEmptyCellColor(config: PerWidgetConfig, isSystemDark: Boolean): Color {
+    if (!config.showTableGrid) return Color.Transparent
+    val isDark = resolveWidgetThemeColors(config.themeChoice, isSystemDark).isDark
+    val factor = (config.cellOpacityPercent / 100f).coerceIn(0f, 1f)
+    val tint = if (isDark) Color.White else Color(0xFF0F172A)
+    return tint.copy(alpha = (factor * if (isDark) 0.14f else 0.09f).coerceIn(0f, 0.18f))
+}
+
+fun widgetGoodCellColor(goodColor: Color, config: PerWidgetConfig, isSystemDark: Boolean): Color {
+    val isDark = resolveWidgetThemeColors(config.themeChoice, isSystemDark).isDark
+    val factor = (config.cellOpacityPercent / 100f).coerceIn(0f, 1f)
+    val alpha = (0.14f + factor * if (isDark) 0.34f else 0.26f).coerceIn(0.10f, 0.56f)
+    return goodColor.copy(alpha = alpha)
+}
+
+fun widgetBadCellColor(badColor: Color, config: PerWidgetConfig, isSystemDark: Boolean): Color {
+    val isDark = resolveWidgetThemeColors(config.themeChoice, isSystemDark).isDark
+    val factor = (config.cellOpacityPercent / 100f).coerceIn(0f, 1f)
+    val alpha = (0.12f + factor * if (isDark) 0.30f else 0.22f).coerceIn(0.08f, 0.50f)
+    return badColor.copy(alpha = alpha)
+}
+
+fun widgetHeaderCellColor(config: PerWidgetConfig, isSystemDark: Boolean): Color {
+    if (!config.showTableGrid) return Color.Transparent
+    val isDark = resolveWidgetThemeColors(config.themeChoice, isSystemDark).isDark
+    val factor = (config.cellOpacityPercent / 100f).coerceIn(0f, 1f)
+    val tint = if (isDark) Color.White else Color(0xFF0F172A)
+    return tint.copy(alpha = (factor * if (isDark) 0.22f else 0.14f).coerceIn(0f, 0.28f))
+}
+
+fun widgetCellBorderColor(config: PerWidgetConfig, isSystemDark: Boolean): Color {
+    if (!config.showTableGrid) return Color.Transparent
+    val isDark = resolveWidgetThemeColors(config.themeChoice, isSystemDark).isDark
+    val factor = (config.cellOpacityPercent / 100f).coerceIn(0f, 1f)
+    val tint = if (isDark) Color.White else Color(0xFF0F172A)
+    return tint.copy(alpha = (factor * if (isDark) 0.28f else 0.18f).coerceIn(0f, 0.32f))
 }

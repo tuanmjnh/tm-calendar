@@ -802,7 +802,7 @@ jobs:
           ' )"
 
           TESTERS="$(node -e 'console.log(JSON.parse(process.argv[1]).testers)' "$NORM_OUT")"
-          GROUPS="$(node -e 'console.log(JSON.parse(process.argv[1]).groups)' "$NORM_OUT")"
+          FIREBASE_GROUP_ALIASES="$(node -e 'console.log(JSON.parse(process.argv[1]).groups)' "$NORM_OUT")"
           TESTER_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).testerCount)' "$NORM_OUT")"
           GROUP_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).groupCount)' "$NORM_OUT")"
           RAW_GROUP_META="$(node -e 'const o = JSON.parse(process.argv[1]); console.log(`rawLen=${o.rawGroupLength}, control=${o.hasControlInRawGroups}, nonAscii=${o.hasNonAsciiInRawGroups}`);' "$NORM_OUT")"
@@ -810,10 +810,10 @@ jobs:
           echo "Prepared Firebase distribution targets: project=${SA_PROJECT_ID}, valid_testers=${TESTER_COUNT} (source=${TESTER_SOURCE}), groups=${GROUP_COUNT} (source=${GROUP_SOURCE}, ${RAW_GROUP_META})"
 
           # Resolve group display names / case differences to actual immutable Firebase group aliases
-          if [ -n "$GROUPS" ]; then
+          if [ -n "$FIREBASE_GROUP_ALIASES" ]; then
             GROUPS_ERR_FILE="${RUNNER_TEMP}/fb-groups-err.log"
             GROUPS_JSON="$(GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest appdistribution:groups:list --project "$SA_PROJECT_ID" --json 2>"$GROUPS_ERR_FILE" || true)"
-            RESOLVED_GROUPS_JSON="$(REQ_GROUPS="$GROUPS" GROUPS_JSON="$GROUPS_JSON" node -e '
+            RESOLVED_GROUPS_JSON="$(REQ_GROUPS="$FIREBASE_GROUP_ALIASES" GROUPS_JSON="$GROUPS_JSON" node -e '
               const crypto = require("crypto");
               const fp = (v) => crypto.createHash("sha256").update(v, "utf8").digest("hex").slice(0, 12);
               const meta = (v) => ({
@@ -912,13 +912,13 @@ jobs:
               MISSING_COUNT="$(node -e 'console.log(JSON.parse(process.argv[1]).missingCount)' "$RESOLVED_GROUPS_JSON")"
               if [ -n "$RESOLVED_ONLY" ]; then
                 echo "::warning::${MISSING_COUNT} FIREBASE_GROUPS entry(ies) did not match any existing Firebase group; using matched alias(es)."
-                GROUPS="$RESOLVED_ONLY"
+                FIREBASE_GROUP_ALIASES="$RESOLVED_ONLY"
               else
                 echo "::error::None of the configured FIREBASE_GROUPS entries match an existing group alias or displayName in Firebase project '${SA_PROJECT_ID}'. Check the SHA-256 fingerprints and relations logged above."
                 exit 1
               fi
             else
-              GROUPS="$(node -e 'console.log(JSON.parse(process.argv[1]).groups.join(","))' "$RESOLVED_GROUPS_JSON")"
+              FIREBASE_GROUP_ALIASES="$(node -e 'console.log(JSON.parse(process.argv[1]).groups.join(","))' "$RESOLVED_GROUPS_JSON")"
             fi
             rm -f "$GROUPS_ERR_FILE"
           fi
@@ -944,14 +944,14 @@ jobs:
             if [ "$use_testers" = "true" ] && [ -n "$TESTERS" ]; then
               args+=(--testers "$TESTERS")
             fi
-            if [ "$use_groups" = "true" ] && [ -n "$GROUPS" ]; then
-              args+=(--groups "$GROUPS")
+            if [ "$use_groups" = "true" ] && [ -n "$FIREBASE_GROUP_ALIASES" ]; then
+              args+=(--groups "$FIREBASE_GROUP_ALIASES")
             fi
             GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest "${args[@]}"
           }
 
           DIST_RESULT="uploaded_only"
-          if [ -n "$TESTERS" ] && [ -n "$GROUPS" ]; then
+          if [ -n "$TESTERS" ] && [ -n "$FIREBASE_GROUP_ALIASES" ]; then
             if run_fb_distribute true true; then
               DIST_RESULT="testers+groups"
             else
@@ -970,7 +970,7 @@ jobs:
                 fi
               fi
             fi
-          elif [ -n "$GROUPS" ]; then
+          elif [ -n "$FIREBASE_GROUP_ALIASES" ]; then
             run_fb_distribute false true
             DIST_RESULT="groups_only"
           elif [ -n "$TESTERS" ]; then
