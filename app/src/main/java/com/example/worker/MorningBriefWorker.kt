@@ -8,6 +8,7 @@ import com.example.core.calendar.CalendarCache
 import com.example.core.scoring.DayScoringEngine
 import com.example.data.local.prefs.SettingsDataStore
 import com.example.data.repository.QuoteRepository
+import com.example.widget.LichVietWidgetUpdater
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -47,6 +48,7 @@ class MorningBriefWorker @AssistedInject constructor(
                 remindMung1Ram = settings.lunarFirstAndFullMoonReminder
             )
         }
+        LichVietWidgetUpdater.updateIfDateChanged(applicationContext)
         alarmScheduler.scheduleMorningNotification()
         return Result.success()
     }

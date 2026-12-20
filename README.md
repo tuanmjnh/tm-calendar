@@ -10,10 +10,11 @@
 - **Hồ sơ tuổi gia đình & Xem hợp tuổi**: Lưu nhiều hồ sơ (bản thân, vợ/chồng, con cái, cha mẹ) để đối chiếu Tam Hợp, Lục Hợp, Tứ Hành Xung, Ngũ Hành Nạp Âm và tìm ngày tốt riêng cho từng người. Thao tác sửa/xoá gọn gàng bằng menu dropdown actions.
 - **Kho 369+ câu Trâm ngôn & Ca dao Việt Nam**: Lọc theo 9 chủ đề, yêu thích, tự thêm câu riêng và chia sẻ thẻ vuông `0.dp` dạng ảnh PNG hoặc chữ.
 - **Quản lý sự kiện Âm – Dương & Nhắc nhở**: Hỗ trợ ngày giỗ/sinh nhật lặp lại hàng năm theo Âm lịch (tự xử lý tháng thiếu 29 ngày), nhắc trước giờ/ngày/tuần bằng `AlarmManager` và `WorkManager`.
-- **7 Home Screen Widgets (Jetpack Glance)**: Ngày 2x2, Ngày + Trâm ngôn 4x2, Lịch tháng 4x4, **Lịch tháng nhỏ gọn 4x2**, Điểm hợp tuổi 4x2, Giờ Hoàng đạo 4x1, Sự kiện sắp tới 4x2.
+- **8 Home Screen Widgets (Jetpack Glance)**: Ngày 2x2, Ngày + Trâm ngôn 4x2, Lịch tháng 4x4, **Lịch tháng nhỏ gọn 4x2**, **Lịch & Trâm ngôn 4x2** (ô ngày thu gọn bên trái, lưới lịch mờ 7 cột bên phải, dải trâm ngôn toàn chiều rộng phía dưới), Điểm hợp tuổi 4x2, Giờ Hoàng đạo 4x1, Sự kiện sắp tới 4x2.
   - Có ảnh **demo preview** ngay trong bộ chọn widget và thẻ **xem trước trực tiếp** khi cấu hình.
-  - **8 chủ đề widget** (`Tự động`, `Kính đêm`, `Kính sáng`, `AMOLED`, `Giấy dó`, `Tết đỏ`, `Ngọc bích`, `Biển đêm`) và **3 kiểu bo góc** (`Vuông`, `Bo nhẹ`, `Bo tròn`).
-  - Hỗ trợ **ô bảng mờ (Table cell)** có thể bật/tắt cùng 3 thanh trượt tuỳ biến trực tiếp: **Độ đục / Trong suốt nền widget (5–100%)**, **Độ rõ ô bảng mờ (0–100%)** và **Độ đậm viền ngoài (0–100%)**.
+  - **8 chủ đề widget** (`Tự động`, `Kính đêm`, `Kính sáng`, `AMOLED`, `Giấy dó`, `Tết đỏ`, `Ngọc bích`, `Biển đêm`) và **3 kiểu bo góc** (mặc định **`Vuông` `0.dp` không viền ngoài**; hỗ trợ `Bo nhẹ`, `Bo tròn`).
+  - Hỗ trợ **ô bảng mờ (Table cell)** có thể bật/tắt cùng 3 thanh trượt tuỳ biến trực tiếp: **Độ đục / Trong suốt nền widget (5–100%)**, **Độ rõ ô bảng mờ (0–100%)** và **Độ đậm viền ngoài (0–100%, mặc định `0%`)**.
+  - **Tự động cập nhật khi qua ngày mới**: Cập nhật trực tiếp lúc `00:00:05` qua `AlarmManager`, WorkManager dự phòng mỗi giờ, `updatePeriodMillis` 30 phút và kiểm tra lại ngày khi mở app (`onResume`).
 - **Giao diện, Hiệu ứng & Sao lưu JSON 100% Offline**:
   - **5 phong cách giao diện** (mặc định **Bento UI** bo góc vuông `0.dp`): `Bento UI`, `Linear Glass` (Linear Flat Glassmorphism tương phản cao Dark & Light Mode), `Metro Phẳng`, `Material Dịu`, `Tạp Chí`.
   - **Tuỳ chỉnh trực tiếp bằng thanh trượt số**: Bo góc thẻ (`0–28 dp`), bo góc nút/ô (`0–24 dp`), độ dày viền (`0–2.5 dp`), độ đậm viền (`0–70%`), độ sáng viền kính Highlight (`0–100%`), và độ đục / trong suốt nền thẻ (`5–95%`).
@@ -30,7 +31,7 @@
   - `core.scoring`: Kho tri thức `almanac_rules.json`, `DayScoringEngine`, `CompatibilityEngine`.
   - `data`: Room (`AgeProfileEntity`, `CalendarEventEntity`, `QuoteRecordEntity`), DataStore (`ThemeAndAppSettings`), `BackupRepository`.
   - `feature.*`: `onboarding`, `today`, `calendar`, `daydetail`, `profiles`, `finder`, `quotes`, `events`, `settings`.
-  - `widget` & `worker`: 7 Widget Jetpack Glance kèm `WidgetPreviewCard` và `WidgetConfigureActivity`, `MorningBriefWorker`, `MidnightRefreshWorker`, `AlarmScheduler`.
+  - `widget` & `worker`: 8 Widget Jetpack Glance kèm `WidgetPreviewCard` và `WidgetConfigureActivity`, `MorningBriefWorker`, `MidnightRefreshWorker`, `ReminderReceiver`, `AlarmScheduler`.
 
 ## Quyền riêng tư & Lưu ý văn hoá
 
@@ -55,14 +56,14 @@ Phiên bản ứng dụng được quản lý tập trung tại tệp `version.p
 ```properties
 VERSION_MAJOR=1
 VERSION_MINOR=0
-VERSION_PATCH=0
-VERSION_CODE=1
+VERSION_PATCH=1
+VERSION_CODE=2
 ```
 - **Build trên máy (local)**: Đọc trực tiếp `VERSION_MAJOR.VERSION_MINOR.VERSION_PATCH` (`VERSION_CODE`) và hiển thị trong màn hình **Giới thiệu** dưới dạng `Phiên bản <versionName> (<versionCode>) · Offline 100%`.
 - **Ghi đè nhanh bằng Gradle/env**: Có thể truyền `-PVERSION_NAME=1.2.3 -PVERSION_CODE=42` (hoặc biến môi trường `VERSION_NAME`, `VERSION_CODE`).
 - **Build trên GitHub Actions**:
-  - `versionName`: Tự động lấy từ Git tag `v*` (ví dụ `v1.2.0` → `1.2.0`) hoặc từ `release_tag` khi chạy tay; nếu không có tag sẽ đọc `version.properties`.
-  - `versionCode`: Tự động tăng theo công thức `VERSION_CODE (trong version.properties) + github.run_number` để luôn lớn hơn bản trước khi tải lên CH Play hoặc Firebase App Distribution (vẫn có thể ghi đè qua input `version_code`).
+  - `versionName`: Tự động lấy từ Git tag `v*` (ví dụ `v1.2.0` → `1.2.0`) hoặc từ `release_tag` khi chạy tay; nếu không có tag sẽ tự động tăng số patch theo công thức `VERSION_MAJOR.VERSION_MINOR.(VERSION_PATCH + github.run_number)` để mỗi bản build luôn có số phiên bản mới.
+  - `versionCode`: Tự động tăng theo công thức `VERSION_CODE (trong version.properties) + github.run_number` để luôn lớn hơn bản trước khi cài đè hoặc tải lên CH Play / Firebase App Distribution (vẫn có thể ghi đè qua input `version_code`).
 
 ## CI/CD GitHub Actions, Firebase App Distribution & Phát hành CH Play
 

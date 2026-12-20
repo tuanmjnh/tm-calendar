@@ -21,14 +21,28 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_MIDNIGHT_REFRESH -> {
-                WorkManager.getInstance(context).enqueue(
-                    OneTimeWorkRequestBuilder<MidnightRefreshWorker>().build()
-                )
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        com.example.widget.LichVietWidgetUpdater.updateAllWidgets(context.applicationContext)
+                        alarmScheduler.scheduleMidnightRefresh()
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
             }
             ACTION_MORNING_BRIEF -> {
-                WorkManager.getInstance(context).enqueue(
-                    OneTimeWorkRequestBuilder<MorningBriefWorker>().build()
-                )
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        com.example.widget.LichVietWidgetUpdater.updateIfDateChanged(context.applicationContext)
+                        WorkManager.getInstance(context).enqueue(
+                            OneTimeWorkRequestBuilder<MorningBriefWorker>().build()
+                        )
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
             }
             ACTION_EVENT_REMINDER -> {
                 val eventId = intent.getLongExtra(EXTRA_EVENT_ID, 0L)

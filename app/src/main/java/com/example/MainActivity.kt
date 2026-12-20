@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.example.core.calendar.HoNgocDucCalendar
 import com.example.data.local.prefs.SettingsDataStore
@@ -31,7 +32,10 @@ import com.example.ui.components.AppSplashOverlay
 import com.example.ui.components.MetroGlassBackground
 import com.example.ui.navigation.LichVietNavHost
 import com.example.ui.theme.LichVietTheme
+import com.example.widget.LichVietWidgetUpdater
+import com.example.worker.AlarmScheduler
 import com.example.worker.NotificationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,6 +92,17 @@ class MainActivity : ComponentActivity() {
                 targetEpochDayFromNotification = pendingTargetEpochDay,
                 onConsumedTargetEpochDay = { pendingTargetEpochDay = null }
             )
+        }
+    }
+
+    @Inject lateinit var alarmScheduler: AlarmScheduler
+
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (LichVietWidgetUpdater.updateIfDateChanged(applicationContext)) {
+                alarmScheduler.scheduleMidnightRefresh()
+            }
         }
     }
 

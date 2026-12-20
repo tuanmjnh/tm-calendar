@@ -118,6 +118,7 @@ jobs:
           [[ "$VERSION_MINOR" =~ ^[0-9]+$ ]] || { echo "::error::Invalid VERSION_MINOR: '$VERSION_MINOR'"; exit 1; }
           [[ "$VERSION_PATCH" =~ ^[0-9]+$ ]] || { echo "::error::Invalid VERSION_PATCH: '$VERSION_PATCH'"; exit 1; }
           [[ "$BASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid VERSION_CODE: '$BASE_VERSION_CODE'"; exit 1; }
+          [[ "$RUN_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Invalid RUN_NUMBER: '$RUN_NUMBER'"; exit 1; }
 
           EFFECTIVE_TAG=""
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -134,8 +135,8 @@ jobs:
             VERSION_NAME="${EFFECTIVE_TAG#v}"
             VERSION_SOURCE="tag:${EFFECTIVE_TAG}"
           else
-            VERSION_NAME="${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}"
-            VERSION_SOURCE="version.properties"
+            VERSION_NAME="${VERSION_MAJOR}.${VERSION_MINOR}.$(( VERSION_PATCH + RUN_NUMBER ))"
+            VERSION_SOURCE="auto(properties+run=${RUN_NUMBER})"
           fi
 
           if [ -n "${INPUT_VERSION_CODE:-}" ]; then

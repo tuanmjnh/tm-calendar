@@ -154,7 +154,7 @@ data class PerWidgetConfig(
     val accentHex: Long = 0xFF00ABA9,
     val bgOpacityPercent: Int = 78,
     val cellOpacityPercent: Int = 26,
-    val borderOpacityPercent: Int = 35,
+    val borderOpacityPercent: Int = 0,
     val showTableGrid: Boolean = true,
     val fontScale: Float = 1.0f,
     val themeChoice: WidgetThemeChoice = WidgetThemeChoice.DARK,
@@ -194,6 +194,9 @@ interface WidgetEntryPoint {
 }
 
 object LichVietWidgetUpdater {
+    private const val META_PREFS = "lich_viet_widget_meta"
+    private const val KEY_LAST_EPOCH_DAY = "last_updated_epoch_day"
+
     suspend fun updateAllWidgets(context: Context) {
         val manager = GlanceAppWidgetManager(context)
         val widgets = listOf(
@@ -201,6 +204,7 @@ object LichVietWidgetUpdater {
             DayQuoteWidget(),
             MonthGridWidget(),
             MonthCompactWidget(),
+            MonthQuoteCompactWidget(),
             PersonalScoreWidget(),
             ZodiacHoursWidget(),
             UpcomingEventsWidget()
@@ -212,6 +216,22 @@ object LichVietWidgetUpdater {
                     widget.update(context, glanceId)
                 }
             }
+        }
+        context.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_EPOCH_DAY, LocalDate.now().toEpochDay())
+            .apply()
+    }
+
+    suspend fun updateIfDateChanged(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
+        val lastDay = prefs.getLong(KEY_LAST_EPOCH_DAY, Long.MIN_VALUE)
+        val today = LocalDate.now().toEpochDay()
+        return if (lastDay != today) {
+            updateAllWidgets(context)
+            true
+        } else {
+            false
         }
     }
 }
@@ -243,7 +263,7 @@ fun GlanceGlassFrame(
     val baseModifier = modifier
         .fillMaxSize()
         .let { m ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.cornerStyle.radiusDp > 0) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 m.cornerRadius(radius)
             } else m
         }
@@ -257,7 +277,7 @@ fun GlanceGlassFrame(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .let { m ->
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.cornerStyle.radiusDp > 0) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         m.cornerRadius((config.cornerStyle.radiusDp - 1).coerceAtLeast(0).dp)
                     } else m
                 }

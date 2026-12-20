@@ -61,14 +61,15 @@ class AlarmScheduler @Inject constructor(
         )
         scheduleTrigger(triggerMillis, pi)
 
-        // WorkManager dự phòng để bảo đảm widget vẫn được làm mới dù hệ thống hoãn alarm
-        val initialDelay = Duration.between(now, nextMidnight).toMinutes().coerceAtLeast(1)
-        val periodic = PeriodicWorkRequestBuilder<MidnightRefreshWorker>(24, TimeUnit.HOURS)
+        // WorkManager dự phòng kiểm tra mỗi giờ để bảo đảm widget luôn cập nhật khi qua ngày mới
+        // kể cả khi hệ thống hoãn alarm chính do chế độ tiết kiệm pin
+        val initialDelay = Duration.between(now, nextMidnight).toMinutes().coerceIn(1, 60)
+        val periodic = PeriodicWorkRequestBuilder<MidnightRefreshWorker>(1, TimeUnit.HOURS)
             .setInitialDelay(initialDelay, TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "lich_viet_midnight_refresh",
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingPeriodicWorkPolicy.KEEP,
             periodic
         )
     }

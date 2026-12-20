@@ -9,6 +9,7 @@
     <string name="widget_quote_desc">Hiển thị ngày âm dương kèm câu trâm ngôn cuộc sống mỗi ngày.</string>
     <string name="widget_month_desc">Lưới lịch tháng âm dương song song, tô màu ngày tốt xấu và sự kiện.</string>
     <string name="widget_month_compact_desc">Lịch tháng 4x2 gọn nhẹ kèm ô ngày hôm nay và đánh dấu ngày tốt xấu.</string>
+    <string name="widget_month_quote_compact_desc">Lịch tháng 4x2 cân đối kèm ô ngày hôm nay thu gọn và câu trâm ngôn phía dưới.</string>
     <string name="widget_personal_desc">Điểm hợp tuổi cá nhân hoá, 3 giờ hoàng đạo và lời khuyên ngắn.</string>
     <string name="widget_hours_desc">Thanh 12 canh giờ hoàng đạo và hắc đạo trong ngày.</string>
     <string name="widget_events_desc">Danh sách sự kiện và ngày giỗ âm lịch sắp tới.</string>

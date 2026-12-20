@@ -96,7 +96,7 @@ class WidgetConfigureActivity : ComponentActivity() {
             var accentHex by remember { mutableLongStateOf(MetroPalette.Teal.toArgb().toLong() and 0xFFFFFFFFL) }
             var opacityPercent by remember { mutableIntStateOf(78) }
             var cellOpacityPercent by remember { mutableIntStateOf(26) }
-            var borderOpacityPercent by remember { mutableIntStateOf(35) }
+            var borderOpacityPercent by remember { mutableIntStateOf(0) }
             var showTableGrid by remember { mutableStateOf(true) }
             var fontScale by remember { mutableFloatStateOf(1.0f) }
             var themeChoice by remember { mutableStateOf(WidgetThemeChoice.DARK) }

@@ -32,6 +32,7 @@ enum class WidgetPreviewKind(val labelVi: String) {
     QUOTE("Ngày & Trâm ngôn 4x2"),
     MONTH("Lịch tháng 4x4"),
     MONTH_COMPACT("Lịch tháng 4x2"),
+    MONTH_QUOTE_COMPACT("Lịch & Trâm ngôn 4x2"),
     PERSONAL("Điểm theo tuổi 4x2"),
     HOURS("Giờ Hoàng đạo 4x1"),
     EVENTS("Sự kiện sắp tới 4x2");
@@ -39,6 +40,7 @@ enum class WidgetPreviewKind(val labelVi: String) {
     companion object {
         fun fromProviderClass(className: String?): WidgetPreviewKind = when {
             className == null -> DAY
+            className.contains("MonthQuoteCompact") -> MONTH_QUOTE_COMPACT
             className.contains("MonthCompact") -> MONTH_COMPACT
             className.contains("DayQuote") -> QUOTE
             className.contains("MonthGrid") -> MONTH
@@ -56,7 +58,7 @@ fun WidgetLivePreviewCard(
     accentColor: Color,
     opacityPercent: Int,
     cellOpacityPercent: Int = 26,
-    borderOpacityPercent: Int = 35,
+    borderOpacityPercent: Int = 0,
     showTableGrid: Boolean = true,
     fontScale: Float,
     themeChoice: WidgetThemeChoice,
@@ -121,6 +123,7 @@ fun WidgetLivePreviewCard(
                     WidgetPreviewKind.QUOTE -> QuotePreviewBody(accentColor, mainText, subText, scale, quoteTopic)
                     WidgetPreviewKind.MONTH -> MonthPreviewBody(accentColor, mainText, subText, previewConfig, isSystemDark)
                     WidgetPreviewKind.MONTH_COMPACT -> MonthCompactPreviewBody(accentColor, mainText, subText, previewConfig, isSystemDark)
+                    WidgetPreviewKind.MONTH_QUOTE_COMPACT -> MonthQuoteCompactPreviewBody(accentColor, mainText, subText, previewConfig, isSystemDark)
                     WidgetPreviewKind.PERSONAL -> PersonalPreviewBody(accentColor, mainText, subText, scale, profileLabel)
                     WidgetPreviewKind.HOURS -> HoursPreviewBody(accentColor, mainText, subText, previewConfig, isSystemDark)
                     WidgetPreviewKind.EVENTS -> EventsPreviewBody(accentColor, mainText, subText, previewConfig, isSystemDark)
@@ -234,7 +237,6 @@ private fun MonthPreviewBody(
     val regularCellBg = widgetCellFillColor(previewConfig, isSystemDark)
     val emptyCellBg = widgetEmptyCellColor(previewConfig, isSystemDark)
     val headerCellBg = widgetHeaderCellColor(previewConfig, isSystemDark)
-    val cellBorder = widgetCellBorderColor(previewConfig, isSystemDark)
     val sampleRows = listOf(
         listOf("" to "", "1" to "23", "2" to "24", "3" to "25", "4" to "26", "5" to "27", "6" to "28"),
         listOf("7" to "29", "8" to "30", "9" to "1/11*", "10" to "2", "11" to "3", "12" to "4", "13" to "5"),
@@ -253,9 +255,7 @@ private fun MonthPreviewBody(
             Text(" Xấu", color = subText, fontSize = 10.sp)
         }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (previewConfig.showTableGrid) Modifier.background(cellBorder).padding(1.dp) else Modifier),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -318,7 +318,6 @@ private fun MonthCompactPreviewBody(
     val regularCellBg = widgetCellFillColor(previewConfig, isSystemDark)
     val emptyCellBg = widgetEmptyCellColor(previewConfig, isSystemDark)
     val headerCellBg = widgetHeaderCellColor(previewConfig, isSystemDark)
-    val cellBorder = widgetCellBorderColor(previewConfig, isSystemDark)
     val goodSet = setOf("2", "4", "8", "10", "12", "15", "18", "21", "24", "27", "29")
     val badSet = setOf("5", "11", "14", "20", "26")
     val eventSet = setOf("9", "19", "25")
@@ -346,9 +345,7 @@ private fun MonthCompactPreviewBody(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .then(if (previewConfig.showTableGrid) Modifier.background(cellBorder).padding(1.dp) else Modifier),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -403,6 +400,128 @@ private fun MonthCompactPreviewBody(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MonthQuoteCompactPreviewBody(
+    accent: Color,
+    mainText: Color,
+    subText: Color,
+    previewConfig: PerWidgetConfig,
+    isSystemDark: Boolean
+) {
+    val goodTint = widgetGoodCellColor(Color(0xFF10B981), previewConfig, isSystemDark)
+    val badTint = widgetBadCellColor(Color(0xFFEF4444), previewConfig, isSystemDark)
+    val regularCellBg = widgetCellFillColor(previewConfig, isSystemDark)
+    val emptyCellBg = widgetEmptyCellColor(previewConfig, isSystemDark)
+    val headerCellBg = widgetHeaderCellColor(previewConfig, isSystemDark)
+    val goodSet = setOf("2", "4", "8", "10", "12", "15", "18", "21", "24", "27", "29")
+    val badSet = setOf("5", "11", "14", "20", "26")
+    val eventSet = setOf("9", "19", "25")
+    val weeks = listOf(
+        listOf("", "1", "2", "3", "4", "5", "6"),
+        listOf("7", "8", "9", "10", "11", "12", "13"),
+        listOf("14", "15", "16", "17", "18", "19", "20"),
+        listOf("21", "22", "23", "24", "25", "26", "27"),
+        listOf("28", "29", "30", "31", "", "", "")
+    )
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                modifier = Modifier
+                    .width(64.dp)
+                    .background(accent, SquareShape)
+                    .padding(horizontal = 4.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text("TH.12", color = Color.White.copy(alpha = 0.9f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("19", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("2026", color = Color.White.copy(alpha = 0.85f), fontSize = 8.sp)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text("Âm 11/11", color = Color.White, fontSize = 8.5f.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEachIndexed { idx, d ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(headerCellBg, SquareShape)
+                                .padding(vertical = 1.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                d,
+                                color = if (idx >= 5) accent else subText,
+                                fontSize = 7.5f.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+                weeks.forEach { w ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        w.forEach { d ->
+                            val isToday = d == "19"
+                            val isFirstLunar = d == "9"
+                            val bg = when {
+                                d.isEmpty() -> emptyCellBg
+                                isToday -> accent
+                                d in goodSet -> goodTint
+                                d in badSet -> badTint
+                                else -> regularCellBg
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(17.dp)
+                                    .background(bg, SquareShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (d in eventSet) "$d*" else d,
+                                    color = when {
+                                        isToday -> Color.White
+                                        isFirstLunar -> accent
+                                        else -> mainText
+                                    },
+                                    fontSize = 8.5f.sp,
+                                    fontWeight = if (isToday || isFirstLunar) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(headerCellBg, SquareShape)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(13.dp)
+                    .background(accent)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "“Đi một ngày đàng, học một sàng khôn.” — Tục ngữ",
+                color = mainText,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

@@ -65,8 +65,6 @@ class MonthGridWidget : GlanceAppWidget() {
             val headerCellBg = widgetHeaderCellColor(config, isSysDark)
             val regularCellBg = widgetCellFillColor(config, isSysDark)
             val emptyCellBg = widgetEmptyCellColor(config, isSysDark)
-            val cellBorder = widgetCellBorderColor(config, isSysDark)
-            val hasGrid = config.showTableGrid
 
             GlanceGlassFrame(config = config, isSystemDark = isSysDark) {
                 Column(modifier = GlanceModifier.fillMaxSize()) {
@@ -86,9 +84,6 @@ class MonthGridWidget : GlanceAppWidget() {
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .defaultWeight()
-                            .let { m ->
-                                if (hasGrid) m.background(ColorProvider(cellBorder)).padding(1.dp) else m
-                            }
                     ) {
                         Row(modifier = GlanceModifier.fillMaxWidth()) {
                             listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEachIndexed { idx, d ->
