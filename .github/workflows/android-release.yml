@@ -30,13 +30,14 @@ on:
         required: false
         default: false
       firebase_artifact:
-        description: 'Chọn gói APK đẩy lên Firebase App Distribution'
+        description: 'Chọn gói APK đẩy lên Firebase (auto = dùng release nếu có khoá cố định, ngược lại dùng debug cố định)'
         type: choice
         required: false
-        default: release
+        default: auto
         options:
-          - release
+          - auto
           - debug
+          - release
       firebase_testers:
         description: 'Email tester (phân cách bằng dấu phẩy; để trống sẽ dùng secret FIREBASE_TESTERS)'
         type: string
@@ -362,11 +363,22 @@ jobs:
             echo "::error::Unexpected versionName in Debug APK (expected ${VERSION_NAME})"
             exit 1
           }
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK"
+          CERT_OUTPUT="$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK")"
+          printf '%s\n' "$CERT_OUTPUT"
+          CERT_SHA256="$(printf '%s\n' "$CERT_OUTPUT" | grep -m1 'SHA-256 digest:' | awk '{print $NF}' || true)"
 
           mkdir -p dist
           cp "$APK" dist/TMCalendar-debug.apk
           ls -lh dist/
+          {
+            echo "### Debug APK Signing"
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Artifact | \`tm-calendar-debug-apk\` (\`TMCalendar-debug.apk\`) |"
+            echo "| Version | \`${VERSION_NAME} (${VERSION_CODE})\` |"
+            echo "| Keystore | \`debug.keystore.base64\` (cố định, có thể cài đè mọi bản debug) |"
+            echo "| Cert SHA-256 | \`${CERT_SHA256}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v6
@@ -525,7 +537,9 @@ jobs:
             exit 1
           }
 
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK"
+          CERT_OUTPUT="$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK")"
+          printf '%s\n' "$CERT_OUTPUT"
+          CERT_SHA256="$(printf '%s\n' "$CERT_OUTPUT" | grep -m1 'SHA-256 digest:' | awk '{print $NF}' || true)"
           unzip -t "$AAB" >/dev/null
           JARSIGNER_OUT="$(jarsigner -verify "$AAB")"
           if [[ "$JARSIGNER_OUT" != *"jar verified."* ]]; then
@@ -544,17 +558,31 @@ jobs:
           version_code=${VERSION_CODE}
           version_source=${VERSION_SOURCE}
           signed_mode=${SIGNED_MODE}
+          cert_sha256=${CERT_SHA256}
           production_ready=$( [ "$SIGNED_MODE" = "production" ] && echo "true" || echo "false" )
           commit_sha=${{ github.sha }}
           EOF
           ls -lh dist/
+          {
+            echo "### Release Build Signing"
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Signed mode | \`${SIGNED_MODE}\` |"
+            echo "| Version | \`${VERSION_NAME} (${VERSION_CODE})\` |"
+            echo "| Cert SHA-256 | \`${CERT_SHA256}\` |"
+            if [ "$SIGNED_MODE" != "production" ]; then
+              echo ""
+              echo "> Chưa cấu hình Production Signing Secrets nên bản release chỉ kiểm tra biên dịch và **không được upload thành artifact** (tránh tạo khoá ký tạm gây lỗi xung đột khi cài đè). Hãy tải \`TMCalendar-debug.apk\` hoặc cấu hình 3 secrets (\`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, \`KEY_PASSWORD\`)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cleanup Temporary Keystore
         if: always()
         run: |
           rm -f "${RUNNER_TEMP}/release-upload.jks" "${RUNNER_TEMP}/ci-test-only-release.jks"
 
-      - name: Upload Release Artifacts
+      - name: Upload Production Release Artifacts
+        if: steps.keystore.outputs.signed_mode == 'production'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ steps.keystore.outputs.artifact_name }}
@@ -679,24 +707,25 @@ jobs:
             exit 1
           fi
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_ARTIFACT:-}" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_ARTIFACT:-}" ] && [ "$INPUT_ARTIFACT" != "auto" ]; then
             ARTIFACT_CHOICE="$INPUT_ARTIFACT"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]] || [ "$RELEASE_SIGNED_MODE" = "production" ]; then
+          elif [ "$RELEASE_SIGNED_MODE" = "production" ]; then
             ARTIFACT_CHOICE="release"
           else
             ARTIFACT_CHOICE="debug"
-            echo "::notice::No production signing secrets on branch push; automatically uploading TMCalendar-debug.apk to Firebase App Distribution."
+            echo "::notice::Production signing secrets not configured; uploading TMCalendar-debug.apk (fixed debug.keystore.base64) so updates install cleanly without signature conflicts."
           fi
 
           if [ "$ARTIFACT_CHOICE" = "debug" ]; then
             DOWNLOAD_NAME="tm-calendar-debug-apk"
             APK_FILENAME="TMCalendar-debug.apk"
           else
+            if [ "$RELEASE_SIGNED_MODE" != "production" ]; then
+              echo "::error::Cannot upload 'release' APK to Firebase without production signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD). Refusing ephemeral keystore to prevent update conflicts. Use firebase_artifact=auto/debug or configure your permanent Upload Key secrets."
+              exit 1
+            fi
             DOWNLOAD_NAME="$RELEASE_ARTIFACT_NAME"
             APK_FILENAME="TMCalendar-release.apk"
-            if [ "$RELEASE_SIGNED_MODE" != "production" ]; then
-              echo "::warning::Uploading test release APK signed with an ephemeral keystore. Testers may need to uninstall a previous build before installing."
-            fi
           fi
 
           echo "enabled=true" >> "$GITHUB_OUTPUT"

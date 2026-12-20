@@ -69,16 +69,35 @@ VERSION_CODE=2
 
 Workflow `.github/workflows/android-release.yml` gồm 5 job tách biệt theo nguyên tắc quyền tối thiểu (`contents: read` mặc định, chỉ `publish_release` có `contents: write`):
 1. **Validate (`validate`)**: Tự động tính toán & kiểm tra phiên bản, cài JDK 21, Android SDK 37.0 + Build Tools 37.0.0 (`android-actions/setup-android@v4`), Gradle `9.3.1` (đồng bộ với `gradle/wrapper/gradle-wrapper.properties` vì repository GitHub hiện không kèm `gradlew`/`gradle-wrapper.jar`), chạy unit test + Robolectric và Android Lint.
-2. **Build Debug (`build_debug`)**: Đóng gói và xác minh chữ ký/metadata động của `TMCalendar-debug.apk`.
-3. **Build Release (`build_release`)**: Xác minh keystore sản xuất (nếu không phải PR), đóng gói và kiểm tra `TMCalendar-release.apk` cùng `TMCalendar-release.aab`. Khi thiếu Secrets trên nhánh thường/PR, CI chỉ tạo artifact **test-only** ký bằng khoá tạm (`signed_mode=ephemeral`).
+2. **Build Debug (`build_debug`)**: Đóng gói và xác minh chữ ký/metadata động của `TMCalendar-debug.apk` (ký cố định bằng `debug.keystore.base64`, ghi rõ mã **SHA-256** trong Summary để đối chiếu).
+3. **Build Release (`build_release`)**: Xác minh keystore sản xuất (nếu không phải PR), kiểm tra biên dịch `TMCalendar-release.apk` và `TMCalendar-release.aab`. **Chỉ upload artifact release khi đã cấu hình đủ Production Signing Secrets** (`signed_mode=production`) — không upload bản ký khoá tạm nữa để tránh lỗi xung đột gói khi cài đè.
 4. **Publish Release (`publish_release`)**: Chỉ chạy khi đẩy tag `v*` hoặc chạy tay `workflow_dispatch` có bật `publish_release = true` + nhập `release_tag` dạng `v*`, và **bắt buộc** `signed_mode == production` (từ chối phát hành bằng khoá tạm).
-5. **Distribute to Firebase App Distribution (`distribute_firebase`)**: Đẩy APK bản test lên Firebase App Distribution **từ CI bằng Firebase CLI** mà **không cần thêm Firebase SDK hay quyền `INTERNET` vào ứng dụng** (app vẫn 100% offline). Tự động chạy khi **push lên `main`/`master`**, khi **đẩy tag `v*`**, hoặc khi chạy tay bật `distribute_firebase = true` (bỏ qua trên PR; khi push nhánh thường chưa có Upload Key sản xuất sẽ tự đẩy `TMCalendar-debug.apk`, khi đã có Upload Key hoặc tag `v*` sẽ đẩy `TMCalendar-release.apk`).
+5. **Distribute to Firebase App Distribution (`distribute_firebase`)**: Đẩy APK bản test lên Firebase App Distribution **từ CI bằng Firebase CLI** mà **không cần thêm Firebase SDK hay quyền `INTERNET` vào ứng dụng** (app vẫn 100% offline). Chế độ mặc định `firebase_artifact = auto`: tự đẩy `TMCalendar-release.apk` **khi đã có Upload Key cố định**, và tự đẩy `TMCalendar-debug.apk` (ký cố định bằng `debug.keystore.base64`) khi chưa cấu hình Upload Key.
 
-### Cấu hình khoá ký phát hành (Upload Key) trong GitHub Secrets
-Để phát hành `.aab` / `.apk` sản xuất và tạo GitHub Release, thêm 3 Secrets trong **Settings → Secrets and variables → Actions**:
-1. `RELEASE_KEYSTORE_BASE64`: Chuỗi Base64 của tệp `.jks` có alias `upload` (`base64 -w0 my-upload-key.jks`).
-2. `STORE_PASSWORD`: Mật khẩu keystore.
-3. `KEY_PASSWORD`: Mật khẩu alias `upload`.
+### Phương án ký ứng dụng lâu dài (cập nhật đè thoải mái, không xung đột gói)
+Tạo **1 lần duy nhất** tệp khoá phát hành (`my-upload-key.jks`), sao lưu an toàn ngoài repo (`.gitignore` đã chặn `*.jks` / `*.keystore`) và đưa lên GitHub Secrets:
+
+**Linux / macOS:**
+```bash
+keytool -genkeypair -v -keystore my-upload-key.jks -alias upload \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 my-upload-key.jks
+```
+**Windows PowerShell:**
+```powershell
+keytool -genkeypair -v -keystore my-upload-key.jks -alias upload `
+  -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("my-upload-key.jks"))
+```
+
+Sau đó vào **GitHub Repo → Settings → Secrets and variables → Actions** thêm 3 Secrets:
+1. `RELEASE_KEYSTORE_BASE64`: Chuỗi Base64 vừa xuất ở trên.
+2. `STORE_PASSWORD`: Mật khẩu keystore đã đặt.
+3. `KEY_PASSWORD`: Mật khẩu alias `upload` (thường trùng `STORE_PASSWORD`).
+
+> **Quy tắc cài đè mượt mãi mãi:**
+> - **Khi CHƯA thêm 3 Secrets trên:** chỉ tải & cài **`TMCalendar-debug.apk`** (ký cố định bằng `debug.keystore.base64` trong repo).
+> - **Sau khi ĐÃ thêm 3 Secrets trên:** gỡ bản debug cũ 1 lần (nhớ **Sao lưu JSON** trước), cài **`TMCalendar-release.apk`** đầu tiên — từ đó về sau mọi bản update từ GitHub Actions, Firebase hay CH Play đều cài đè trực tiếp, giữ nguyên toàn bộ dữ liệu.
 
 ### Cấu hình Firebase App Distribution (tùy chọn, không ảnh hưởng app offline)
 Thêm các Secrets sau trong **Settings → Secrets and variables → Actions**:
@@ -86,8 +105,6 @@ Thêm các Secrets sau trong **Settings → Secrets and variables → Actions**:
 2. `FIREBASE_SERVICE_CREDENTIALS` *(bắt buộc)*: Nội dung JSON của Google Cloud Service Account có quyền **Firebase App Distribution Admin**.
 3. `FIREBASE_TESTERS` *(tùy chọn)*: Danh sách email tester mặc định, phân cách bằng dấu phẩy (ví dụ: `tuanmjnhdeveloper@gmail.com`).
 4. `FIREBASE_GROUPS` *(tùy chọn)*: Tên tester group trên Firebase Console (ví dụ: `internal-testers`).
-
-> **Lưu ý khi dùng bản test Firebase:** Nếu chưa cấu hình Upload Key sản xuất, hãy chọn `firebase_artifact = debug` khi chạy tay `workflow_dispatch` để giữ chữ ký nhất quán khi cài đè các bản test.
 
 ### Tải lên Google Play Console (CH Play)
 - Google Play Console yêu cầu tệp **Android App Bundle (`.aab`)** thay cho `.apk` đối với ứng dụng mới.
